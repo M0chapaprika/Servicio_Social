@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: lms_upq_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 2983
+      POSTGRES_DB: lms_upq
+    ports:
+      - "5432:5432"
+    volumes:
+      - lms_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d lms_upq" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    container_name: lms_upq_flask
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SECRET_KEY: clave-secreta-lms-upq-2026
+      DATABASE_URL: postgresql+psycopg2://postgres:2983@db:5432/lms_upq
+      MAX_CONTENT_LENGTH: 2147483648
+      UPLOAD_FOLDER: uploads/materiales
+      FLASK_ENV: development
+    ports:
+      - "5000:5001"
+    volumes:
+      - .:/app
+      - lms_uploads:/app/uploads/materiales
+
+volumes:
+  lms_postgres_data:
+  lms_uploads:
