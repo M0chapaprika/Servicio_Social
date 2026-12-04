@@ -22,6 +22,7 @@ archivo para poder invocarse directamente desde app.py.
 """
 
 import os
+from pathlib import Path
 
 from werkzeug.security import generate_password_hash
 
@@ -53,6 +54,18 @@ END $$;
 
 DO $$ BEGIN
     CREATE TYPE tipo_recurso AS ENUM ('PDF', 'IMAGEN', 'VIDEO', 'AUDIO', 'DOCUMENTO', 'PRESENTACION', 'ENLACE');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    CREATE TYPE tipo_bloque AS ENUM ('TEXTO', 'IMAGEN', 'VIDEO', 'AUDIO', 'DOCUMENTO', 'ENLACE', 'DOS_COLUMNAS');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    CREATE TYPE tipo_pregunta AS ENUM ('OPCION_MULTIPLE', 'VERDADERO_FALSO');
 EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
@@ -343,6 +356,22 @@ CREATE INDEX IF NOT EXISTS idx_recursos_material ON recursos_material (material_
 CREATE INDEX IF NOT EXISTS idx_recursos_tipo ON recursos_material (tipo);
 CREATE INDEX IF NOT EXISTS idx_recursos_orden ON recursos_material (material_id, orden);
 
+CREATE TABLE IF NOT EXISTS bloques_material (
+    id                  BIGSERIAL PRIMARY KEY,
+    material_id         BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    tipo                tipo_bloque NOT NULL,
+    orden               INTEGER NOT NULL DEFAULT 1,
+    titulo              VARCHAR(200),
+    contenido_html      TEXT,
+    recurso_id          BIGINT REFERENCES recursos_material(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    url_externa         VARCHAR(500),
+    config_json         JSONB
+);
+
+CREATE INDEX IF NOT EXISTS idx_bloques_material ON bloques_material (material_id);
+CREATE INDEX IF NOT EXISTS idx_bloques_orden ON bloques_material (material_id, orden);
+CREATE INDEX IF NOT EXISTS idx_bloques_recurso ON bloques_material (recurso_id);
+
 CREATE TABLE IF NOT EXISTS consultas_material (
     id                  BIGSERIAL PRIMARY KEY,
     material_id         BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -355,6 +384,50 @@ CREATE TABLE IF NOT EXISTS consultas_material (
 
 CREATE INDEX IF NOT EXISTS idx_consultas_alumno ON consultas_material (alumno_id);
 CREATE INDEX IF NOT EXISTS idx_consultas_ultima ON consultas_material (ultima_consulta);
+
+CREATE TABLE IF NOT EXISTS evaluaciones (
+    id                  BIGSERIAL PRIMARY KEY,
+    material_id         BIGINT NOT NULL UNIQUE REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    titulo              VARCHAR(200) NOT NULL,
+    instrucciones       TEXT,
+    intentos_maximos    INTEGER NOT NULL DEFAULT 1,
+    mostrar_respuestas  BOOLEAN NOT NULL DEFAULT TRUE,
+    activa              BOOLEAN NOT NULL DEFAULT TRUE,
+    creado_en           TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_evaluaciones_intentos CHECK (intentos_maximos >= 1)
+);
+
+CREATE TABLE IF NOT EXISTS preguntas_evaluacion (
+    id                  BIGSERIAL PRIMARY KEY,
+    evaluacion_id       BIGINT NOT NULL REFERENCES evaluaciones(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    orden               INTEGER NOT NULL DEFAULT 1,
+    enunciado           TEXT NOT NULL,
+    tipo                tipo_pregunta NOT NULL DEFAULT 'OPCION_MULTIPLE',
+    retroalimentacion   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_preguntas_evaluacion ON preguntas_evaluacion (evaluacion_id, orden);
+
+CREATE TABLE IF NOT EXISTS opciones_pregunta (
+    id                  BIGSERIAL PRIMARY KEY,
+    pregunta_id         BIGINT NOT NULL REFERENCES preguntas_evaluacion(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    texto               VARCHAR(500) NOT NULL,
+    es_correcta         BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE INDEX IF NOT EXISTS idx_opciones_pregunta ON opciones_pregunta (pregunta_id);
+
+CREATE TABLE IF NOT EXISTS intentos_evaluacion (
+    id                  BIGSERIAL PRIMARY KEY,
+    evaluacion_id       BIGINT NOT NULL REFERENCES evaluaciones(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    alumno_id           BIGINT NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    numero_intento      INTEGER NOT NULL DEFAULT 1,
+    calificacion        NUMERIC(5, 2) NOT NULL DEFAULT 0,
+    respuestas_json     JSONB,
+    realizado_en        TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_intentos_evaluacion_alumno ON intentos_evaluacion (evaluacion_id, alumno_id);
 """
 
 
@@ -477,6 +550,28 @@ def _crear_administrador_desde_env(cursor):
     print(f"[bootstrap] Administrador creado correctamente: {creado[0]}")
 
 
+def _aplicar_migraciones_sql(cursor):
+    """
+    Aplica en orden alfabético todos los scripts *_migration_*.sql
+    presentes en la raíz del proyecto de forma idempotente.
+    """
+    base_dir = Path(__file__).resolve().parent
+    migration_files = sorted(base_dir.glob("*_migration_*.sql"))
+
+    for mig_file in migration_files:
+        sql = mig_file.read_text(encoding="utf-8")
+        # Evitar BEGIN;/COMMIT; anidados dentro de la transacción actual
+        lineas = [
+            linea
+            for linea in sql.splitlines()
+            if linea.strip().upper() not in {"BEGIN;", "COMMIT;"}
+        ]
+        sql_limpio = "\n".join(lineas).strip()
+        if sql_limpio:
+            cursor.execute(sql_limpio)
+            print(f"[bootstrap] Migración idempotente verificada/aplicada: {mig_file.name}")
+
+
 def inicializar_base_datos(app, db):
     """
     Punto de entrada único. Llamar una vez desde create_app(),
@@ -489,14 +584,18 @@ def inicializar_base_datos(app, db):
             cursor = conexion.cursor()
 
             if _esquema_existe(cursor):
-                print("[bootstrap] El esquema ya existe. No se vuelve a crear.")
+                print("[bootstrap] El esquema base ya existe. Verificando tablas y migraciones pendientes...")
+                cursor.execute(SCHEMA_SQL)
+                _aplicar_migraciones_sql(cursor)
+                conexion.commit()
             else:
                 print("[bootstrap] Esquema no encontrado. Creando base de datos desde cero...")
                 cursor.execute(SCHEMA_SQL)
+                _aplicar_migraciones_sql(cursor)
                 cursor.execute(ROLES_SQL)
                 cursor.execute(CARRERAS_SQL)
                 conexion.commit()
-                print("[bootstrap] Esquema, roles y oferta académica creados correctamente.")
+                print("[bootstrap] Esquema, migraciones, roles y oferta académica creados correctamente.")
 
             administrador = _obtener_administrador_existente(cursor)
 

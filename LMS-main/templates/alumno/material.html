@@ -97,9 +97,20 @@
                     </span>
                 </div>
 
-                <a class="btn btn-outline-secondary rounded-pill px-4" href="{{ url_for('alumno.detalle_clase', clase_id=material.unidad.clase_id) }}">
-                    <i class="bi bi-arrow-left me-1"></i>Volver a la clase
-                </a>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="btn-group" role="group" aria-label="Modo de visualización">
+                        <button type="button" class="btn btn-sm btn-primary rounded-start-pill px-3" id="btnVistaContinua">
+                            <i class="bi bi-view-stacked me-1"></i>Vista continua
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-end-pill px-3" id="btnModoLeccion">
+                            <i class="bi bi-easel me-1"></i>Modo lección
+                        </button>
+                    </div>
+
+                    <a class="btn btn-outline-secondary rounded-pill px-4" href="{{ url_for('alumno.detalle_clase', clase_id=material.unidad.clase_id) }}">
+                        <i class="bi bi-arrow-left me-1"></i>Volver a la clase
+                    </a>
+                </div>
             </div>
 
             <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
@@ -155,45 +166,190 @@
                     <div class="card card-box p-3 index-card">
                         <h5 class="fw-bold mb-3">Contenido</h5>
 
+                        {% set tiene_evaluacion = material.evaluacion and material.evaluacion.activa and material.evaluacion.preguntas %}
                         <a class="index-link" href="#introduccion">Introducción</a>
                         <a class="index-link" href="#objetivo">Objetivo</a>
                         <a class="index-link" href="#metodologia">Metodología</a>
-                        <a class="index-link" href="#detalles">Detalles</a>
+                        <a class="index-link" href="#detalles">Detalles{% if material.bloques %} y Bloques{% endif %}</a>
                         <a class="index-link" href="#referencias">Referencias</a>
                         <a class="index-link" href="#conclusion">Conclusión</a>
                         <a class="index-link" href="#recursos">Recursos</a>
+                        {% if tiene_evaluacion %}
+                            <a class="index-link" href="#evaluacion">Evaluación</a>
+                        {% endif %}
                     </div>
                 </div>
 
                 <div class="col-lg-9">
+                    <div class="card card-box p-3 mb-4" id="lessonProgressCard" hidden>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <strong id="lessonStepTitle">Paso 1 de 7: Introducción</strong>
+                            <small class="text-muted fw-bold" id="lessonStepPercent">14%</small>
+                        </div>
+                        <div class="progress" role="progressbar" aria-label="Progreso de la lección" aria-valuenow="14" aria-valuemin="0" aria-valuemax="100" style="height: 10px;">
+                            <div class="progress-bar" id="lessonProgressBar" style="width: 14%; background-color: var(--azul);"></div>
+                        </div>
+                    </div>
+
                     <section class="material-section" id="introduccion">
                         <h3 class="fw-bold"><i class="bi bi-1-circle text-primary me-2"></i>Introducción</h3>
-                        <p class="mb-0">{{ material.introduccion }}</p>
+                        <div class="mb-0" style="line-height:1.75;white-space:pre-line">{{ material.introduccion|safe }}</div>
                     </section>
 
                     <section class="material-section" id="objetivo">
                         <h3 class="fw-bold"><i class="bi bi-2-circle text-primary me-2"></i>Objetivo</h3>
-                        <p class="mb-0">{{ material.objetivo }}</p>
+                        <div class="mb-0" style="line-height:1.75;white-space:pre-line">{{ material.objetivo|safe }}</div>
                     </section>
 
                     <section class="material-section" id="metodologia">
                         <h3 class="fw-bold"><i class="bi bi-3-circle text-primary me-2"></i>Metodología de trabajo</h3>
-                        <p class="mb-0">{{ material.metodologia_trabajo }}</p>
+                        <div class="mb-0" style="line-height:1.75;white-space:pre-line">{{ material.metodologia_trabajo|safe }}</div>
                     </section>
 
                     <section class="material-section" id="detalles">
                         <h3 class="fw-bold"><i class="bi bi-4-circle text-primary me-2"></i>Detalles del material</h3>
-                        <p class="mb-0">{{ material.detalles_material }}</p>
+                        <div class="mb-0" style="line-height:1.75;white-space:pre-line">{{ material.detalles_material|safe }}</div>
+
+                        {% if material.bloques %}
+                            <hr class="my-4">
+                            <h4 class="fw-bold mb-3">Contenido multimedia</h4>
+
+                            {% for bloque in material.bloques %}
+                                <div class="resource-preview mb-3">
+                                    {% if bloque.titulo %}
+                                        <h5 class="fw-bold mb-2">{{ bloque.titulo }}</h5>
+                                    {% endif %}
+
+                                    {% if bloque.tipo == "TEXTO" %}
+                                        {% if bloque.contenido_html %}
+                                            <div style="line-height:1.75;white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                        {% endif %}
+
+                                    {% elif bloque.tipo == "IMAGEN" %}
+                                        {% if bloque.recurso %}
+                                            <img src="{{ url_for('alumno.ver_recurso', recurso_id=bloque.recurso.id) }}" alt="{{ bloque.titulo or bloque.recurso.nombre_original }}" class="resource-image">
+                                        {% elif bloque.url_externa %}
+                                            <img src="{{ bloque.url_externa }}" alt="{{ bloque.titulo or 'Imagen del bloque' }}" class="resource-image">
+                                        {% endif %}
+                                        {% if bloque.contenido_html %}
+                                            <div class="mt-2" style="line-height:1.75;white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                        {% endif %}
+
+                                    {% elif bloque.tipo == "VIDEO" %}
+                                        {% set embed = bloque.url_externa|embed_url if bloque.url_externa else None %}
+                                        {% if embed %}
+                                            <div class="ratio ratio-16x9 mb-2">
+                                                <iframe src="{{ embed }}" title="{{ bloque.titulo or 'Video embebido' }}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" class="rounded-4 border-0"></iframe>
+                                            </div>
+                                        {% elif bloque.recurso %}
+                                            <video controls class="resource-media">
+                                                <source src="{{ url_for('alumno.ver_recurso', recurso_id=bloque.recurso.id) }}" type="{{ bloque.recurso.mime_type or 'video/mp4' }}">
+                                            </video>
+                                        {% elif bloque.url_externa %}
+                                            <a href="{{ bloque.url_externa }}" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill px-4">
+                                                <i class="bi bi-play-btn me-1"></i>Ver video
+                                            </a>
+                                        {% endif %}
+                                        {% if bloque.contenido_html %}
+                                            <div class="mt-2" style="line-height:1.75;white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                        {% endif %}
+
+                                    {% elif bloque.tipo == "AUDIO" %}
+                                        {% if bloque.recurso %}
+                                            <audio controls class="resource-media">
+                                                <source src="{{ url_for('alumno.ver_recurso', recurso_id=bloque.recurso.id) }}" type="{{ bloque.recurso.mime_type or 'audio/mpeg' }}">
+                                            </audio>
+                                        {% endif %}
+                                        {% if bloque.contenido_html %}
+                                            <div class="mt-2" style="line-height:1.75;white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                        {% endif %}
+
+                                    {% elif bloque.tipo == "DOCUMENTO" %}
+                                        {% if bloque.contenido_html %}
+                                            <div class="mb-2" style="line-height:1.75;white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                        {% endif %}
+                                        {% if bloque.recurso %}
+                                            <div class="d-flex gap-2 flex-wrap">
+                                                <a href="{{ url_for('alumno.ver_recurso', recurso_id=bloque.recurso.id) }}" target="_blank" class="btn btn-outline-primary rounded-pill px-4">
+                                                    <i class="bi bi-eye me-1"></i>Ver {{ bloque.recurso.nombre_original }}
+                                                </a>
+                                                {% if material.permite_descarga %}
+                                                    <a href="{{ url_for('alumno.descargar_recurso', recurso_id=bloque.recurso.id) }}" class="btn btn-primary rounded-pill px-4">
+                                                        <i class="bi bi-download me-1"></i>Descargar
+                                                    </a>
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+
+                                    {% elif bloque.tipo == "ENLACE" %}
+                                        {% if bloque.contenido_html %}
+                                            <div class="mb-2" style="line-height:1.75;white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                        {% endif %}
+                                        {% if bloque.url_externa %}
+                                            <a href="{{ bloque.url_externa }}" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill px-4">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i>Abrir enlace
+                                            </a>
+                                        {% endif %}
+
+                                    {% elif bloque.tipo == "DOS_COLUMNAS" %}
+                                        {% set lado_izq = bloque.config_json and bloque.config_json.get('lado_recurso') == 'izquierda' %}
+                                        {% set embed = bloque.url_externa|embed_url if bloque.url_externa else None %}
+                                        <div class="row g-3 align-items-start">
+                                            <div class="col-md-6 {% if lado_izq %}order-md-2{% endif %}">
+                                                {% if bloque.contenido_html %}
+                                                    <div style="line-height:1.75;white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                                {% endif %}
+                                            </div>
+                                            <div class="col-md-6 {% if lado_izq %}order-md-1{% endif %}">
+                                                {% if embed %}
+                                                    <div class="ratio ratio-16x9">
+                                                        <iframe src="{{ embed }}" title="{{ bloque.titulo or 'Video embebido' }}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" class="rounded-4 border-0"></iframe>
+                                                    </div>
+                                                {% elif bloque.recurso %}
+                                                    {% set r_url = url_for('alumno.ver_recurso', recurso_id=bloque.recurso.id) %}
+                                                    {% if bloque.recurso.tipo == "IMAGEN" %}
+                                                        <img src="{{ r_url }}" alt="{{ bloque.titulo or bloque.recurso.nombre_original }}" class="resource-image">
+                                                    {% elif bloque.recurso.tipo == "VIDEO" %}
+                                                        <video controls class="resource-media">
+                                                            <source src="{{ r_url }}" type="{{ bloque.recurso.mime_type or 'video/mp4' }}">
+                                                        </video>
+                                                    {% elif bloque.recurso.tipo == "AUDIO" %}
+                                                        <audio controls class="resource-media">
+                                                            <source src="{{ r_url }}" type="{{ bloque.recurso.mime_type or 'audio/mpeg' }}">
+                                                        </audio>
+                                                    {% else %}
+                                                        <div class="d-flex gap-2 flex-wrap">
+                                                            <a href="{{ r_url }}" target="_blank" class="btn btn-outline-primary rounded-pill px-4">
+                                                                <i class="bi bi-eye me-1"></i>Ver {{ bloque.recurso.nombre_original }}
+                                                            </a>
+                                                            {% if material.permite_descarga %}
+                                                                <a href="{{ url_for('alumno.descargar_recurso', recurso_id=bloque.recurso.id) }}" class="btn btn-primary rounded-pill px-4">
+                                                                    <i class="bi bi-download me-1"></i>Descargar
+                                                                </a>
+                                                            {% endif %}
+                                                        </div>
+                                                    {% endif %}
+                                                {% elif bloque.url_externa %}
+                                                    <a href="{{ bloque.url_externa }}" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill px-4">
+                                                        <i class="bi bi-box-arrow-up-right me-1"></i>Abrir enlace
+                                                    </a>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        {% endif %}
                     </section>
 
                     <section class="material-section" id="referencias">
                         <h3 class="fw-bold"><i class="bi bi-5-circle text-primary me-2"></i>Referencias bibliográficas</h3>
-                        <p class="mb-0">{{ material.referencias_bibliograficas }}</p>
+                        <div class="mb-0" style="line-height:1.75;white-space:pre-line">{{ material.referencias_bibliograficas|safe }}</div>
                     </section>
 
                     <section class="material-section" id="conclusion">
                         <h3 class="fw-bold"><i class="bi bi-6-circle text-primary me-2"></i>Conclusión del material</h3>
-                        <p class="mb-0">{{ material.conclusion }}</p>
+                        <div class="mb-0" style="line-height:1.75;white-space:pre-line">{{ material.conclusion|safe }}</div>
                     </section>
 
                     <section id="recursos" class="mt-4">
@@ -253,14 +409,20 @@
                                             {% endif %}
 
                                             <div class="d-flex gap-2 flex-wrap">
-                                                <a href="{{ ver_url }}" target="_blank" class="btn btn-outline-primary rounded-pill px-4">
-                                                    <i class="bi bi-eye me-1"></i>Ver
-                                                </a>
-
-                                                {% if material.permite_descarga %}
-                                                    <a href="{{ url_for('alumno.descargar_recurso', recurso_id=recurso.id) }}" class="btn btn-primary rounded-pill px-4">
-                                                        <i class="bi bi-download me-1"></i>Descargar
+                                                {% if recurso.tipo == "ENLACE" %}
+                                                    <a href="{{ recurso.ubicacion }}" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill px-4">
+                                                        <i class="bi bi-box-arrow-up-right me-1"></i>Abrir enlace
                                                     </a>
+                                                {% else %}
+                                                    <a href="{{ ver_url }}" target="_blank" class="btn btn-outline-primary rounded-pill px-4">
+                                                        <i class="bi bi-eye me-1"></i>Ver
+                                                    </a>
+
+                                                    {% if material.permite_descarga %}
+                                                        <a href="{{ url_for('alumno.descargar_recurso', recurso_id=recurso.id) }}" class="btn btn-primary rounded-pill px-4">
+                                                            <i class="bi bi-download me-1"></i>Descargar
+                                                        </a>
+                                                    {% endif %}
                                                 {% endif %}
                                             </div>
                                         </article>
@@ -273,6 +435,140 @@
                             </div>
                         {% endif %}
                     </section>
+
+                    {% if tiene_evaluacion %}
+                        {% set evaluacion = material.evaluacion %}
+                        {% set intentos_realizados = intentos_evaluacion|length if intentos_evaluacion else 0 %}
+                        <section class="material-section mt-4" id="evaluacion">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                                <div>
+                                    <h3 class="fw-bold mb-1">
+                                        <i class="bi bi-ui-checks text-primary me-2"></i>{{ evaluacion.titulo }}
+                                    </h3>
+                                    {% if evaluacion.instrucciones %}
+                                        <p class="text-muted mb-0">{{ evaluacion.instrucciones }}</p>
+                                    {% endif %}
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <span class="badge text-bg-light border text-dark px-3 py-2">
+                                        Intentos: {{ intentos_realizados }} / {{ evaluacion.intentos_maximos }}
+                                    </span>
+                                    {% if mejor_calificacion is not none %}
+                                        <span class="badge text-bg-success px-3 py-2">
+                                            Mejor calificación: {{ "%.2f"|format(mejor_calificacion) }} / 100
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            {% if intentos_evaluacion %}
+                                <div class="resource-preview mb-4">
+                                    <h5 class="fw-bold mb-2">Historial de intentos</h5>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm align-middle mb-0">
+                                            <thead>
+                                                <tr>
+                                                    <th>Intento</th>
+                                                    <th>Calificación</th>
+                                                    <th>Fecha</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for intento in intentos_evaluacion %}
+                                                    <tr>
+                                                        <td><strong>#{{ intento.numero_intento }}</strong></td>
+                                                        <td>
+                                                            <span class="badge {{ 'text-bg-success' if intento.calificacion >= 70 else 'text-bg-warning' }}">
+                                                                {{ "%.2f"|format(intento.calificacion) }} / 100
+                                                            </span>
+                                                        </td>
+                                                        <td class="text-muted">{{ intento.realizado_en.strftime('%d/%m/%Y %H:%M') }}</td>
+                                                    </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                {% if ultimo_intento and evaluacion.mostrar_respuestas and ultimo_intento.respuestas_json %}
+                                    <div class="mb-4">
+                                        <h5 class="fw-bold mb-3">Retroalimentación del último intento (#{{ ultimo_intento.numero_intento }})</h5>
+                                        {% for pregunta in evaluacion.preguntas %}
+                                            {% set resp = ultimo_intento.respuestas_json.get(pregunta.id|string) %}
+                                            <div class="resource-preview mb-2">
+                                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                                    <strong>{{ loop.index }}. {{ pregunta.enunciado }}</strong>
+                                                    {% if resp and resp.es_correcta %}
+                                                        <span class="badge text-bg-success">Correcta</span>
+                                                    {% else %}
+                                                        <span class="badge text-bg-danger">Incorrecta</span>
+                                                    {% endif %}
+                                                </div>
+                                                <div class="small text-muted">
+                                                    Tu respuesta: <strong>{{ resp.opcion_texto if resp and resp.opcion_texto else 'Sin respuesta' }}</strong>
+                                                    {% if resp and not resp.es_correcta and resp.correcta_texto %}
+                                                        · Respuesta correcta: <strong class="text-success">{{ resp.correcta_texto }}</strong>
+                                                    {% endif %}
+                                                </div>
+                                                {% if pregunta.retroalimentacion %}
+                                                    <div class="small mt-2">
+                                                        <i class="bi bi-info-circle text-primary me-1"></i>{{ pregunta.retroalimentacion }}
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            {% endif %}
+
+                            {% if intentos_realizados < evaluacion.intentos_maximos %}
+                                <form method="post" action="{{ url_for('alumno.enviar_evaluacion', material_id=material.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                                    {% for pregunta in evaluacion.preguntas %}
+                                        <div class="resource-preview mb-3">
+                                            <p class="fw-bold mb-2">{{ loop.index }}. {{ pregunta.enunciado }}</p>
+                                            {% for opcion in pregunta.opciones %}
+                                                <div class="form-check mb-1">
+                                                    <input
+                                                        class="form-check-input"
+                                                        type="radio"
+                                                        name="pregunta_{{ pregunta.id }}"
+                                                        id="opcion_{{ opcion.id }}"
+                                                        value="{{ opcion.id }}"
+                                                        required
+                                                    >
+                                                    <label class="form-check-label" for="opcion_{{ opcion.id }}">
+                                                        {{ opcion.texto }}
+                                                    </label>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% endfor %}
+
+                                    <button type="submit" class="btn btn-primary rounded-pill px-4">
+                                        <i class="bi bi-send-check me-1"></i>Enviar evaluación
+                                    </button>
+                                </form>
+                            {% else %}
+                                <div class="alert alert-info rounded-4 mb-0">
+                                    <i class="bi bi-check-circle me-1"></i>Has completado todos los intentos permitidos para esta evaluación.
+                                </div>
+                            {% endif %}
+                        </section>
+                    {% endif %}
+
+                    <div class="card card-box p-3 mt-4" id="lessonNavBar" hidden>
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-4" id="btnLessonPrev">
+                                <i class="bi bi-arrow-left me-1"></i>Anterior
+                            </button>
+                            <span class="text-muted fw-bold small" id="lessonNavCounter">1 / 7</span>
+                            <button type="button" class="btn btn-primary rounded-pill px-4" id="btnLessonNext">
+                                Siguiente<i class="bi bi-arrow-right ms-1"></i>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -280,35 +576,149 @@
 </div>
 
 <script>
+    const VIEW_MODE_KEY = "lms_material_view_mode";
+    const STEPS = [
+        { id: "introduccion", label: "Introducción" },
+        { id: "objetivo", label: "Objetivo" },
+        { id: "metodologia", label: "Metodología" },
+        { id: "detalles", label: "Detalles y Bloques" },
+        { id: "referencias", label: "Referencias" },
+        { id: "conclusion", label: "Conclusión" },
+        { id: "recursos", label: "Recursos" }
+    ];
+    if (document.getElementById("evaluacion")) {
+        STEPS.push({ id: "evaluacion", label: "Evaluación" });
+    }
+
     const links = document.querySelectorAll(".index-link");
     const sections = document.querySelectorAll(".material-section, #recursos");
+    const btnVistaContinua = document.getElementById("btnVistaContinua");
+    const btnModoLeccion = document.getElementById("btnModoLeccion");
+    const lessonProgressCard = document.getElementById("lessonProgressCard");
+    const lessonNavBar = document.getElementById("lessonNavBar");
+    const lessonStepTitle = document.getElementById("lessonStepTitle");
+    const lessonStepPercent = document.getElementById("lessonStepPercent");
+    const lessonProgressBar = document.getElementById("lessonProgressBar");
+    const lessonNavCounter = document.getElementById("lessonNavCounter");
+    const btnLessonPrev = document.getElementById("btnLessonPrev");
+    const btnLessonNext = document.getElementById("btnLessonNext");
 
-    function marcarIndice() {
-        let current = "";
+    let viewMode = "continua";
+    let currentStep = 0;
 
-        sections.forEach(function (section) {
-            const top = section.offsetTop - 120;
-
-            if (window.scrollY >= top) {
-                current = section.getAttribute("id");
-            }
-        });
-
+    function marcarIndicePorId(targetId) {
         links.forEach(function (link) {
             link.classList.remove("active");
-
-            if (link.getAttribute("href") === "#" + current) {
+            if (link.getAttribute("href") === "#" + targetId) {
                 link.classList.add("active");
             }
         });
     }
 
+    function marcarIndice() {
+        if (viewMode === "leccion") {
+            marcarIndicePorId(STEPS[currentStep].id);
+            return;
+        }
+
+        let current = STEPS[0].id;
+        sections.forEach(function (section) {
+            const top = section.offsetTop - 120;
+            if (window.scrollY >= top) {
+                current = section.getAttribute("id");
+            }
+        });
+        marcarIndicePorId(current);
+    }
+
+    function renderLessonStep() {
+        const step = STEPS[currentStep];
+        const total = STEPS.length;
+        const pct = Math.round(((currentStep + 1) / total) * 100);
+
+        sections.forEach(function (section) {
+            section.hidden = section.getAttribute("id") !== step.id;
+        });
+
+        lessonStepTitle.textContent = `Paso ${currentStep + 1} de ${total}: ${step.label}`;
+        lessonStepPercent.textContent = `${pct}%`;
+        lessonProgressBar.style.width = `${pct}%`;
+        lessonProgressBar.parentElement.setAttribute("aria-valuenow", String(pct));
+        lessonNavCounter.textContent = `${currentStep + 1} / ${total}`;
+
+        btnLessonPrev.disabled = currentStep === 0;
+        btnLessonNext.disabled = currentStep === total - 1;
+        marcarIndicePorId(step.id);
+    }
+
+    function aplicarModo(modo, persistir) {
+        viewMode = modo === "leccion" ? "leccion" : "continua";
+
+        if (persistir) {
+            try {
+                localStorage.setItem(VIEW_MODE_KEY, viewMode);
+            } catch (_) {}
+        }
+
+        const esLeccion = viewMode === "leccion";
+        btnVistaContinua.classList.toggle("btn-primary", !esLeccion);
+        btnVistaContinua.classList.toggle("btn-outline-primary", esLeccion);
+        btnModoLeccion.classList.toggle("btn-primary", esLeccion);
+        btnModoLeccion.classList.toggle("btn-outline-primary", !esLeccion);
+
+        lessonProgressCard.hidden = !esLeccion;
+        lessonNavBar.hidden = !esLeccion;
+
+        if (esLeccion) {
+            renderLessonStep();
+        } else {
+            sections.forEach(function (section) {
+                section.hidden = false;
+            });
+            marcarIndice();
+        }
+    }
+
+    btnVistaContinua.addEventListener("click", function () {
+        aplicarModo("continua", true);
+    });
+
+    btnModoLeccion.addEventListener("click", function () {
+        aplicarModo("leccion", true);
+    });
+
+    btnLessonPrev.addEventListener("click", function () {
+        if (currentStep > 0) {
+            currentStep -= 1;
+            renderLessonStep();
+            lessonProgressCard.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+    });
+
+    btnLessonNext.addEventListener("click", function () {
+        if (currentStep < STEPS.length - 1) {
+            currentStep += 1;
+            renderLessonStep();
+            lessonProgressCard.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+    });
+
     links.forEach(function (link) {
         link.addEventListener("click", function (event) {
             event.preventDefault();
+            const targetId = this.getAttribute("href").replace(/^#/, "");
 
-            const target = document.querySelector(this.getAttribute("href"));
+            if (viewMode === "leccion") {
+                const idx = STEPS.findIndex(function (s) { return s.id === targetId; });
+                if (idx !== -1) {
+                    currentStep = idx;
+                    renderLessonStep();
+                    lessonProgressCard.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+                return;
+            }
 
+            const target = document.getElementById(targetId);
             if (target) {
                 window.scrollTo({
                     top: target.offsetTop - 90,
@@ -319,7 +729,20 @@
     });
 
     window.addEventListener("scroll", marcarIndice);
-    marcarIndice();
+
+    let savedMode = "continua";
+    try {
+        savedMode = localStorage.getItem(VIEW_MODE_KEY) || "continua";
+    } catch (_) {}
+
+    if (window.location.hash) {
+        const hashId = window.location.hash.replace(/^#/, "");
+        const hashIdx = STEPS.findIndex(function (s) { return s.id === hashId; });
+        if (hashIdx !== -1) {
+            currentStep = hashIdx;
+        }
+    }
+    aplicarModo(savedMode, false);
 </script>
 </body>
 </html>

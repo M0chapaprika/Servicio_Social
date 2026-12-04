@@ -1,11 +1,16 @@
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 
 from flask import (
     Blueprint,
     abort,
     current_app,
+    flash,
+    redirect,
     render_template,
+    request,
     send_from_directory,
+    url_for,
 )
 from flask_login import current_user
 
@@ -15,6 +20,7 @@ from models import (
     Clase,
     ConsultaMaterial,
     Inscripcion,
+    IntentoEvaluacion,
     Material,
     MaterialAlumno,
     RecursoMaterial,
@@ -294,11 +300,108 @@ def material(material_id):
         alumno=alumno
     )
 
+    intentos_evaluacion = []
+    mejor_calificacion = None
+    ultimo_intento = None
+
+    if material_obj.evaluacion:
+        intentos_evaluacion = (
+            IntentoEvaluacion.query
+            .filter_by(
+                evaluacion_id=material_obj.evaluacion.id,
+                alumno_id=alumno.id
+            )
+            .order_by(IntentoEvaluacion.numero_intento.desc())
+            .all()
+        )
+        if intentos_evaluacion:
+            ultimo_intento = intentos_evaluacion[0]
+            mejor_calificacion = max(
+                intento.calificacion for intento in intentos_evaluacion
+            )
+
     return render_template(
         "alumno/material.html",
         alumno=alumno,
-        material=material_obj
+        material=material_obj,
+        intentos_evaluacion=intentos_evaluacion,
+        mejor_calificacion=mejor_calificacion,
+        ultimo_intento=ultimo_intento
     )
+
+
+@alumno_bp.route("/materiales/<int:material_id>/evaluacion/enviar", methods=["POST"])
+@role_required("ALUMNO")
+def enviar_evaluacion(material_id):
+    alumno = current_alumno()
+    material_obj = Material.query.get_or_404(material_id)
+
+    if not alumno_can_access(material_obj, alumno):
+        abort(403)
+
+    evaluacion = material_obj.evaluacion
+    if not evaluacion or not evaluacion.activa or not evaluacion.preguntas:
+        flash("Este material no tiene una evaluación activa disponible.", "warning")
+        return redirect(url_for("alumno.material", material_id=material_obj.id))
+
+    intentos_previos = IntentoEvaluacion.query.filter_by(
+        evaluacion_id=evaluacion.id,
+        alumno_id=alumno.id
+    ).count()
+
+    if intentos_previos >= evaluacion.intentos_maximos:
+        flash("Has alcanzado el número máximo de intentos permitidos para esta evaluación.", "danger")
+        return redirect(url_for("alumno.material", material_id=material_obj.id) + "#evaluacion")
+
+    total_preguntas = len(evaluacion.preguntas)
+    correctas = 0
+    respuestas_json = {}
+
+    for pregunta in evaluacion.preguntas:
+        raw_opcion = request.form.get(f"pregunta_{pregunta.id}", "").strip()
+        opciones_por_id = {opcion.id: opcion for opcion in pregunta.opciones}
+        opcion_correcta = next((op for op in pregunta.opciones if op.es_correcta), None)
+
+        seleccionada = (
+            opciones_por_id.get(int(raw_opcion))
+            if raw_opcion.isdigit()
+            else None
+        )
+
+        es_correcta = bool(seleccionada and seleccionada.es_correcta)
+        if es_correcta:
+            correctas += 1
+
+        respuestas_json[str(pregunta.id)] = {
+            "opcion_id": seleccionada.id if seleccionada else None,
+            "opcion_texto": seleccionada.texto if seleccionada else None,
+            "es_correcta": es_correcta,
+            "correcta_id": opcion_correcta.id if opcion_correcta else None,
+            "correcta_texto": opcion_correcta.texto if opcion_correcta else None,
+        }
+
+    calificacion = (
+        (Decimal(correctas) * Decimal(100) / Decimal(total_preguntas))
+        .quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if total_preguntas > 0
+        else Decimal("0.00")
+    )
+
+    intento = IntentoEvaluacion(
+        evaluacion_id=evaluacion.id,
+        alumno_id=alumno.id,
+        numero_intento=intentos_previos + 1,
+        calificacion=calificacion,
+        respuestas_json=respuestas_json,
+    )
+    db.session.add(intento)
+    db.session.commit()
+
+    flash(
+        f"Evaluación enviada correctamente. Tu calificación fue {calificacion:.2f} / 100.",
+        "success"
+    )
+    return redirect(url_for("alumno.material", material_id=material_obj.id) + "#evaluacion")
 
 
 @alumno_bp.route("/portada/<int:material_id>")

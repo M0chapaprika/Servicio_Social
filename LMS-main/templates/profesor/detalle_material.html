@@ -71,10 +71,19 @@
                         <a class="btn btn-outline-primary rounded-pill px-4" href="{{ url_for('profesor.editar_material', material_id=material.id) }}">
                             <i class="bi bi-pencil-square me-1"></i>Editar
                         </a>
+                        <a class="btn btn-outline-primary rounded-pill px-4" href="{{ url_for('profesor.gestionar_evaluacion', material_id=material.id) }}">
+                            <i class="bi bi-ui-checks me-1"></i>Evaluación
+                        </a>
                         <a class="btn btn-outline-success rounded-pill px-4" href="{{ url_for('profesor.compartir_material', material_id=material.id) }}">
                             <i class="bi bi-people me-1"></i>Compartir
                         </a>
                     {% endif %}
+                    <button type="button" class="btn btn-outline-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#modalClonarMaterial">
+                        <i class="bi bi-files me-1"></i>Clonar a mi clase
+                    </button>
+                    <a class="btn btn-outline-secondary rounded-pill px-4" href="{{ url_for('profesor.exportar_material', material_id=material.id) }}">
+                        <i class="bi bi-file-earmark-zip me-1"></i>Exportar paquete
+                    </a>
                     <a class="btn btn-outline-secondary rounded-pill px-4" href="{{ url_for('profesor.detalle_unidad', unidad_id=material.unidad_id) }}">Volver a la unidad</a>
                 </div>
             </div>
@@ -140,8 +149,125 @@
             ] %}
                 <section class="material-section">
                     <h4 class="fw-bold">{{ label }}</h4>
-                    <p class="mb-0">{{ value }}</p>
+                    <div class="mb-0" style="white-space:pre-line">{{ value|safe }}</div>
                 </section>
+
+                {% if label == "Detalles del material" and material.bloques %}
+                    <section class="material-section">
+                        <h4 class="fw-bold mb-3">Bloques de contenido multimedia</h4>
+                        {% for bloque in material.bloques %}
+                            <div class="{% if not loop.last %}border-bottom pb-3 mb-3{% endif %}">
+                                {% if bloque.titulo %}
+                                    <h5 class="fw-bold mb-2">{{ bloque.titulo }}</h5>
+                                {% endif %}
+
+                                {% if bloque.tipo == "TEXTO" %}
+                                    {% if bloque.contenido_html %}
+                                        <div style="white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                    {% endif %}
+
+                                {% elif bloque.tipo == "IMAGEN" %}
+                                    {% if bloque.recurso %}
+                                        <img src="{{ url_for('profesor.archivo', filename=bloque.recurso.ubicacion) }}" alt="{{ bloque.titulo or bloque.recurso.nombre_original }}" class="resource-image">
+                                    {% elif bloque.url_externa %}
+                                        <img src="{{ bloque.url_externa }}" alt="{{ bloque.titulo or 'Imagen del bloque' }}" class="resource-image">
+                                    {% endif %}
+                                    {% if bloque.contenido_html %}
+                                        <div class="mt-2" style="white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                    {% endif %}
+
+                                {% elif bloque.tipo == "VIDEO" %}
+                                    {% set embed = bloque.url_externa|embed_url if bloque.url_externa else None %}
+                                    {% if embed %}
+                                        <div class="ratio ratio-16x9 mb-2">
+                                            <iframe src="{{ embed }}" title="{{ bloque.titulo or 'Video embebido' }}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" class="rounded-4 border-0"></iframe>
+                                        </div>
+                                    {% elif bloque.recurso %}
+                                        <video controls class="resource-media">
+                                            <source src="{{ url_for('profesor.archivo', filename=bloque.recurso.ubicacion) }}" type="{{ bloque.recurso.mime_type or 'video/mp4' }}">
+                                        </video>
+                                    {% elif bloque.url_externa %}
+                                        <a href="{{ bloque.url_externa }}" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill">
+                                            <i class="bi bi-play-btn me-1"></i>Abrir video
+                                        </a>
+                                    {% endif %}
+                                    {% if bloque.contenido_html %}
+                                        <div class="mt-2" style="white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                    {% endif %}
+
+                                {% elif bloque.tipo == "AUDIO" %}
+                                    {% if bloque.recurso %}
+                                        <audio controls class="resource-media">
+                                            <source src="{{ url_for('profesor.archivo', filename=bloque.recurso.ubicacion) }}" type="{{ bloque.recurso.mime_type or 'audio/mpeg' }}">
+                                        </audio>
+                                    {% endif %}
+                                    {% if bloque.contenido_html %}
+                                        <div class="mt-2" style="white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                    {% endif %}
+
+                                {% elif bloque.tipo == "DOCUMENTO" %}
+                                    {% if bloque.recurso %}
+                                        <a href="{{ url_for('profesor.archivo', filename=bloque.recurso.ubicacion) }}" target="_blank" class="btn btn-outline-primary rounded-pill">
+                                            <i class="bi bi-file-earmark-text me-1"></i>{{ bloque.recurso.nombre_original }}
+                                        </a>
+                                    {% endif %}
+                                    {% if bloque.contenido_html %}
+                                        <div class="mt-2" style="white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                    {% endif %}
+
+                                {% elif bloque.tipo == "ENLACE" %}
+                                    {% if bloque.contenido_html %}
+                                        <div class="mb-2" style="white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                    {% endif %}
+                                    {% if bloque.url_externa %}
+                                        <a href="{{ bloque.url_externa }}" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill">
+                                            <i class="bi bi-box-arrow-up-right me-1"></i>Abrir enlace
+                                        </a>
+                                    {% endif %}
+
+                                {% elif bloque.tipo == "DOS_COLUMNAS" %}
+                                    {% set lado_izq = bloque.config_json and bloque.config_json.get('lado_recurso') == 'izquierda' %}
+                                    {% set embed = bloque.url_externa|embed_url if bloque.url_externa else None %}
+                                    <div class="row g-3 align-items-start">
+                                        <div class="col-md-6 {% if lado_izq %}order-md-2{% endif %}">
+                                            {% if bloque.contenido_html %}
+                                                <div style="white-space:pre-line">{{ bloque.contenido_html|safe }}</div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="col-md-6 {% if lado_izq %}order-md-1{% endif %}">
+                                            {% if embed %}
+                                                <div class="ratio ratio-16x9">
+                                                    <iframe src="{{ embed }}" title="{{ bloque.titulo or 'Video embebido' }}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" class="rounded-4 border-0"></iframe>
+                                                </div>
+                                            {% elif bloque.recurso %}
+                                                {% set r_url = url_for('profesor.archivo', filename=bloque.recurso.ubicacion) %}
+                                                {% if bloque.recurso.tipo == "IMAGEN" %}
+                                                    <img src="{{ r_url }}" alt="{{ bloque.titulo or bloque.recurso.nombre_original }}" class="resource-image mt-0">
+                                                {% elif bloque.recurso.tipo == "VIDEO" %}
+                                                    <video controls class="resource-media mt-0">
+                                                        <source src="{{ r_url }}" type="{{ bloque.recurso.mime_type or 'video/mp4' }}">
+                                                    </video>
+                                                {% elif bloque.recurso.tipo == "AUDIO" %}
+                                                    <audio controls class="resource-media mt-0">
+                                                        <source src="{{ r_url }}" type="{{ bloque.recurso.mime_type or 'audio/mpeg' }}">
+                                                    </audio>
+                                                {% else %}
+                                                    <a href="{{ r_url }}" target="_blank" class="btn btn-outline-primary rounded-pill">
+                                                        <i class="bi bi-file-earmark-text me-1"></i>{{ bloque.recurso.nombre_original }}
+                                                    </a>
+                                                {% endif %}
+                                            {% elif bloque.url_externa %}
+                                                <a href="{{ bloque.url_externa }}" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill">
+                                                    <i class="bi bi-box-arrow-up-right me-1"></i>Abrir enlace
+                                                </a>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </section>
+                {% endif %}
             {% endfor %}
 
             <h3 class="fw-bold mt-4 mb-3">Recursos del material</h3>
@@ -190,8 +316,154 @@
                     <p class="mb-0 text-muted">Este material todavía no tiene recursos adjuntos.</p>
                 </div>
             {% endif %}
+
+            {% if es_dueno and resumen_seguimiento is not none %}
+                <div class="card card-box p-4 mt-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h4 class="fw-bold mb-1">Seguimiento de alumnos</h4>
+                            <p class="text-muted mb-0">
+                                {{ resumen_seguimiento.consultaron }} de {{ resumen_seguimiento.total_alumnos }} alumnos han consultado este material.
+                            </p>
+                        </div>
+
+                        <div class="d-flex gap-2 flex-wrap">
+                            <span class="badge text-bg-primary px-3 py-2">
+                                Consultas: {{ resumen_seguimiento.consultaron }} / {{ resumen_seguimiento.total_alumnos }}
+                            </span>
+                            {% if resumen_seguimiento.tiene_evaluacion %}
+                                <span class="badge text-bg-info px-3 py-2">
+                                    Evaluados: {{ resumen_seguimiento.evaluados }} / {{ resumen_seguimiento.total_alumnos }}
+                                </span>
+                                {% if resumen_seguimiento.promedio_evaluacion is not none %}
+                                    <span class="badge text-bg-success px-3 py-2">
+                                        Promedio: {{ "%.2f"|format(resumen_seguimiento.promedio_evaluacion) }} / 100
+                                    </span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <input id="buscarSeguimiento" class="form-control rounded-pill mb-3" placeholder="Buscar alumno por nombre o matrícula...">
+
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Alumno</th>
+                                    <th>Matrícula</th>
+                                    <th>Consulta</th>
+                                    <th>Visitas</th>
+                                    <th>Última consulta</th>
+                                    {% if resumen_seguimiento.tiene_evaluacion %}
+                                        <th>Intentos</th>
+                                        <th>Mejor calificación</th>
+                                    {% endif %}
+                                </tr>
+                            </thead>
+                            <tbody id="tablaSeguimiento">
+                                {% for fila in seguimiento_alumnos %}
+                                    <tr>
+                                        <td><strong>{{ fila.alumno.usuario.nombre_completo }}</strong></td>
+                                        <td>{{ fila.alumno.matricula }}</td>
+                                        <td>
+                                            {% if fila.consultado %}
+                                                <span class="badge text-bg-success">Consultado</span>
+                                            {% else %}
+                                                <span class="badge text-bg-secondary">Pendiente</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ fila.numero_consultas }}</td>
+                                        <td class="text-muted">
+                                            {{ fila.ultima_consulta.strftime('%d/%m/%Y %H:%M') if fila.ultima_consulta else '-' }}
+                                        </td>
+                                        {% if resumen_seguimiento.tiene_evaluacion %}
+                                            <td>{{ fila.intentos }}</td>
+                                            <td>
+                                                {% if fila.mejor_calificacion is not none %}
+                                                    <span class="badge {{ 'text-bg-success' if fila.mejor_calificacion >= 70 else 'text-bg-warning' }}">
+                                                        {{ "%.2f"|format(fila.mejor_calificacion) }} / 100
+                                                    </span>
+                                                {% else %}
+                                                    <span class="text-muted">Sin intentos</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endif %}
+                                    </tr>
+                                {% else %}
+                                    <tr>
+                                        <td colspan="{{ 7 if resumen_seguimiento.tiene_evaluacion else 5 }}" class="text-center text-muted py-4">
+                                            No hay alumnos asignados a este material todavía.
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
         </section>
     </main>
 </div>
+
+<div class="modal fade" id="modalClonarMaterial" tabindex="-1" aria-labelledby="modalClonarMaterialLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form method="post" action="{{ url_for('profesor.clonar_material', material_id=material.id) }}" class="d-block">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="modalClonarMaterialLabel">Clonar material a mi clase</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">
+                        Se creará una copia independiente en estado <strong>Borrador</strong> con sus textos Uskov, recursos, bloques y evaluación.
+                    </p>
+                    {% if mis_unidades %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold" for="unidadDestinoSelect">Unidad destino</label>
+                            <select class="form-select" name="unidad_id" id="unidadDestinoSelect" required>
+                                {% for u in mis_unidades %}
+                                    <option value="{{ u.id }}">
+                                        {{ u.clase.materia.nombre }} ({{ u.clase.nombre_grupo }}) · {{ u.titulo }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label fw-bold" for="tituloClonInput">Título de la copia (opcional)</label>
+                            <input class="form-control" name="titulo" id="tituloClonInput" maxlength="200" value="{{ material.titulo }} (Copia)">
+                        </div>
+                    {% else %}
+                        <div class="alert alert-warning rounded-4 mb-0">
+                            No tienes unidades activas disponibles para recibir la copia. Crea primero una unidad en alguna de tus clases.
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                    {% if mis_unidades %}
+                        <button type="submit" class="btn btn-primary rounded-pill px-4">
+                            <i class="bi bi-files me-1"></i>Clonar
+                        </button>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const buscarSeguimiento = document.getElementById("buscarSeguimiento");
+    if (buscarSeguimiento) {
+        buscarSeguimiento.addEventListener("input", function () {
+            const value = this.value.toLowerCase();
+            document.querySelectorAll("#tablaSeguimiento tr").forEach(row => {
+                row.style.display = row.textContent.toLowerCase().includes(value) ? "" : "none";
+            });
+        });
+    }
+</script>
 </body>
 </html>

@@ -15,6 +15,11 @@
         rel="stylesheet"
     >
 
+    <link
+        href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css"
+        rel="stylesheet"
+    >
+
     <style>
         :root {
             --azul-principal: #0b5cad;
@@ -240,6 +245,22 @@
 
         .alert-client.show {
             display: block;
+        }
+
+        .quill-wrapper .ql-toolbar.ql-snow {
+            background: white;
+            border: 1px solid var(--borde);
+            border-radius: 12px 12px 0 0;
+        }
+
+        .quill-wrapper .ql-container.ql-snow {
+            background: white;
+            border: 1px solid var(--borde);
+            border-top: 0;
+            border-radius: 0 0 12px 12px;
+            min-height: 150px;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 1rem;
         }
 
         @media(max-width: 900px) {
@@ -472,6 +493,50 @@
                 </div>
 
                 <div class="usk-section mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div>
+                            <label class="form-label fw-bold mb-0">
+                                Bloques de contenido multimedia (Aprendizaje)
+                            </label>
+                            <div class="small-help mt-0">
+                                Agrega bloques opcionales (texto, imágenes, videos locales o YouTube/Vimeo, audio, documentos, enlaces o dos columnas) en el orden que desees.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-add-block="TEXTO">
+                            <i class="bi bi-text-paragraph me-1"></i>Texto
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-add-block="IMAGEN">
+                            <i class="bi bi-image me-1"></i>Imagen
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-add-block="VIDEO">
+                            <i class="bi bi-play-btn me-1"></i>Video
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-add-block="AUDIO">
+                            <i class="bi bi-music-note-beamed me-1"></i>Audio
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-add-block="DOCUMENTO">
+                            <i class="bi bi-file-earmark-text me-1"></i>Documento
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-add-block="ENLACE">
+                            <i class="bi bi-link-45deg me-1"></i>Enlace
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-add-block="DOS_COLUMNAS">
+                            <i class="bi bi-layout-split me-1"></i>Dos columnas
+                        </button>
+                    </div>
+
+                    <p class="text-muted small mb-2" id="blocksEmptyHint">
+                        Aún no has agregado bloques modulares. Puedes continuar solo con los campos Uskov o agregar bloques aquí.
+                    </p>
+
+                    <div id="blocksContainer"></div>
+                    <input type="hidden" name="bloques_payload" id="bloquesPayload" value="[]">
+                </div>
+
+                <div class="usk-section mb-3">
                     <label class="form-label fw-bold">
                         Referencias bibliográficas
                     </label>
@@ -604,6 +669,67 @@
 
                 </div>
 
+                <div class="mb-4">
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div>
+                            <h5 class="fw-bold mb-1">
+                                Enlaces externos
+                            </h5>
+
+                            <p class="text-muted mb-0">
+                                Agrega URLs externas (videos, artículos o sitios de apoyo) como recursos de tipo enlace.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="btn btn-outline-primary rounded-pill"
+                            id="addLink"
+                        >
+                            <i class="bi bi-link-45deg me-1"></i>
+                            Agregar otro enlace
+                        </button>
+                    </div>
+
+                    <div id="linksContainer">
+
+                        <div class="resource-row">
+                            <div class="row g-2">
+                                <div class="col-md-7">
+                                    <label class="form-label fw-bold">
+                                        URL externa
+                                    </label>
+
+                                    <input
+                                        class="form-control link-url-input"
+                                        type="url"
+                                        name="enlaces_url"
+                                        maxlength="500"
+                                        placeholder="https://ejemplo.com/recurso"
+                                    >
+                                </div>
+
+                                <div class="col-md-5">
+                                    <label class="form-label fw-bold">
+                                        Título opcional
+                                    </label>
+
+                                    <input
+                                        class="form-control"
+                                        type="text"
+                                        name="enlaces_titulo"
+                                        maxlength="255"
+                                        placeholder="Nombre visible del enlace"
+                                    >
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                </div>
+
                 <div class="row g-3 mb-4">
 
                     <div class="col-md-6">
@@ -728,6 +854,10 @@
 
 </div>
 
+<script type="application/json" id="initialBlocksData">{{ (bloques_iniciales|default([]))|tojson }}</script>
+<script type="application/json" id="existingResourcesData">{{ (recursos_existentes|default([]))|tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script src="{{ url_for('static', filename='js/bloques_builder.js') }}"></script>
 <script>
     const MAX_DESCRIPCION_CORTA = 500;
     const MAX_TITULO = 200;
@@ -765,6 +895,8 @@
     const resourcesContainer = document.getElementById("resourcesContainer");
     const selectedFiles = document.getElementById("selectedFiles");
     const addResource = document.getElementById("addResource");
+    const linksContainer = document.getElementById("linksContainer");
+    const addLink = document.getElementById("addLink");
 
     function mostrarError(mensaje) {
         clientAlert.textContent = mensaje;
@@ -922,6 +1054,124 @@
         });
     }
 
+    function crearInputEnlace() {
+        const wrapper = document.createElement("div");
+        wrapper.className = "resource-row";
+
+        wrapper.innerHTML = `
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <label class="form-label fw-bold mb-0">Enlace externo</label>
+
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill remove-link">
+                    <i class="bi bi-x-circle me-1"></i>
+                    Quitar
+                </button>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-md-7">
+                    <input
+                        class="form-control link-url-input"
+                        type="url"
+                        name="enlaces_url"
+                        maxlength="500"
+                        placeholder="https://ejemplo.com/recurso"
+                    >
+                </div>
+
+                <div class="col-md-5">
+                    <input
+                        class="form-control"
+                        type="text"
+                        name="enlaces_titulo"
+                        maxlength="255"
+                        placeholder="Título opcional del enlace"
+                    >
+                </div>
+            </div>
+        `;
+
+        linksContainer.appendChild(wrapper);
+
+        wrapper.querySelector(".remove-link").addEventListener("click", function () {
+            wrapper.remove();
+        });
+    }
+
+    const USKOV_FIELDS = [
+        "introduccion",
+        "objetivo",
+        "metodologia_trabajo",
+        "detalles_material",
+        "referencias_bibliograficas",
+        "conclusion"
+    ];
+    const quillEditors = {};
+
+    function inicializarEditoresUskov() {
+        if (typeof Quill === "undefined") {
+            return;
+        }
+
+        const toolbarOptions = [
+            [{ header: [3, 4, false] }],
+            ["bold", "italic", "underline"],
+            [{ list: "ordered" }, { list: "bullet" }],
+            ["blockquote", "code-block", "link"],
+            ["clean"]
+        ];
+
+        USKOV_FIELDS.forEach(function (nombre) {
+            const textarea = document.querySelector(`textarea[name='${nombre}']`);
+            if (!textarea) return;
+
+            const wrapper = document.createElement("div");
+            wrapper.className = "quill-wrapper";
+
+            const editorDiv = document.createElement("div");
+            wrapper.appendChild(editorDiv);
+            textarea.insertAdjacentElement("afterend", wrapper);
+
+            const valorInicial = textarea.value || "";
+            textarea.classList.add("d-none");
+            textarea.removeAttribute("required");
+            textarea.removeAttribute("minlength");
+
+            const quill = new Quill(editorDiv, {
+                theme: "snow",
+                modules: { toolbar: toolbarOptions }
+            });
+
+            if (valorInicial.trim()) {
+                if (/<[a-z][\s\S]*>/i.test(valorInicial)) {
+                    quill.clipboard.dangerouslyPasteHTML(valorInicial);
+                } else {
+                    quill.setText(valorInicial);
+                }
+            }
+
+            const sincronizar = function () {
+                const texto = quill.getText().trim();
+                textarea.value = texto ? quill.root.innerHTML : "";
+            };
+
+            quill.on("text-change", sincronizar);
+            sincronizar();
+
+            quillEditors[nombre] = quill;
+        });
+    }
+
+    function sincronizarEditoresUskov() {
+        USKOV_FIELDS.forEach(function (nombre) {
+            const quill = quillEditors[nombre];
+            const textarea = document.querySelector(`textarea[name='${nombre}']`);
+            if (!quill || !textarea) return;
+            const texto = quill.getText().trim();
+            textarea.value = texto ? quill.root.innerHTML : "";
+        });
+    }
+
     function validarCamposLargos() {
         const campos = [
             ["Introducción", "introduccion", 20],
@@ -934,7 +1184,8 @@
 
         for (const [etiqueta, nombre, minimo] of campos) {
             const input = document.querySelector(`[name='${nombre}']`);
-            const value = input.value.trim();
+            const quill = quillEditors[nombre];
+            const value = quill ? quill.getText().trim() : input.value.trim();
 
             if (value.length < minimo) {
                 return `${etiqueta} debe tener al menos ${minimo} caracteres.`;
@@ -960,6 +1211,7 @@
 
     function validarFormulario(event) {
         limpiarError();
+        sincronizarEditoresUskov();
 
         const titulo = document.querySelector("[name='titulo']").value.trim();
         const descripcion = descripcionCorta.value.trim();
@@ -1017,11 +1269,32 @@
         if (errorArchivos) {
             event.preventDefault();
             mostrarError(errorArchivos);
+            return;
+        }
+
+        const enlaces = document.querySelectorAll(".link-url-input");
+        for (const input of enlaces) {
+            const url = input.value.trim();
+            if (url && !/^https?:\/\//i.test(url)) {
+                event.preventDefault();
+                mostrarError("Los enlaces externos deben comenzar con http:// o https://.");
+                return;
+            }
+        }
+
+        if (window.BloquesBuilder) {
+            const errorBloques = window.BloquesBuilder.validate(ALLOWED_EXTENSIONS);
+            if (errorBloques) {
+                event.preventDefault();
+                mostrarError(errorBloques);
+                return;
+            }
         }
     }
 
     document.getElementById("previewButton").addEventListener("click", function () {
         limpiarError();
+        sincronizarEditoresUskov();
 
         const titulo = document.querySelector("[name='titulo']").value || "Vista previa";
 
@@ -1037,14 +1310,22 @@
         let html = `<h3 class="fw-bold mb-3">${limpiar(titulo)}</h3>`;
 
         campos.forEach(function ([label, name]) {
+            const quill = quillEditors[name];
             const value = document.querySelector(`[name='${name}']`).value;
+            const contenido = quill
+                ? (quill.getText().trim() ? quill.root.innerHTML : "<p>Sin contenido</p>")
+                : `<p>${limpiar(value || "Sin contenido")}</p>`;
 
             html += `
                 <div class="preview-section">
                     <h5>${label}</h5>
-                    <p>${limpiar(value || "Sin contenido")}</p>
+                    <div>${contenido}</div>
                 </div>
             `;
+
+            if (name === "detalles_material" && window.BloquesBuilder) {
+                html += window.BloquesBuilder.getPreviewHtml();
+            }
         });
 
         preview.innerHTML = html;
@@ -1053,6 +1334,7 @@
     });
 
     addResource.addEventListener("click", crearInputRecurso);
+    addLink.addEventListener("click", crearInputEnlace);
 
     document.querySelectorAll(".resource-input").forEach(function (input) {
         input.addEventListener("change", actualizarListaArchivos);
@@ -1066,6 +1348,7 @@
 
     form.addEventListener("submit", validarFormulario);
 
+    inicializarEditoresUskov();
     actualizarAlumnos();
     actualizarContadorDescripcion();
 </script>

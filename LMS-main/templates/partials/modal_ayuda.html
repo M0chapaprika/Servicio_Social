@@ -1,0 +1,47 @@
+{% set rol_actual = current_user.rol.nombre if current_user.is_authenticated and current_user.rol else '' %}
+<div class="modal fade" id="modalAyuda" tabindex="-1" aria-labelledby="modalAyudaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="modalAyudaLabel">
+                    <i class="bi bi-question-circle text-primary me-2"></i>Guía rápida de uso
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                {% if rol_actual == "ADMINISTRADOR" %}
+                    <p class="text-muted mb-3">Flujo principal del portal de <strong>Administración</strong>:</p>
+                    <ol class="mb-0">
+                        <li class="mb-2"><strong>Gestionar usuarios:</strong> Da de alta alumnos y profesores individualmente o mediante carga masiva desde <em>Importar CSV</em>.</li>
+                        <li class="mb-2"><strong>Configurar catálogo académico:</strong> Administra carreras, materias y periodos académicos activos.</li>
+                        <li class="mb-2"><strong>Crear clases y asignar participantes:</strong> Crea grupos en <em>Clases</em>, asigna profesores titulares e inscribe a los alumnos.</li>
+                        <li><strong>Monitorear actividad:</strong> Revisa en el <em>Dashboard</em> los materiales publicados, borradores, consultas registradas y estado de las clases.</li>
+                    </ol>
+                {% elif rol_actual == "PROFESOR" %}
+                    <p class="text-muted mb-3">Flujo principal del portal del <strong>Profesor</strong>:</p>
+                    <ol class="mb-0">
+                        <li class="mb-2"><strong>Organizar unidades:</strong> Ingresa a <em>Mis clases</em>, selecciona una clase y crea las unidades temáticas del curso.</li>
+                        <li class="mb-2"><strong>Crear materiales Uskov:</strong> Completa las 6 secciones obligatorias, agrega bloques modulares multimedia, archivos o enlaces externos y guarda como borrador o publica.</li>
+                        <li class="mb-2"><strong>Evaluar y compartir:</strong> Configura una evaluación en el detalle del material, autoriza colaboradores o clona y exporta/importa paquetes <code>.zip</code>.</li>
+                        <li><strong>Dar seguimiento:</strong> Consulta en la tarjeta <em>Seguimiento de alumnos</em> quién ha revisado el material y sus calificaciones.</li>
+                    </ol>
+                {% elif rol_actual == "ALUMNO" %}
+                    <p class="text-muted mb-3">Flujo principal del portal del <strong>Alumno</strong>:</p>
+                    <ol class="mb-0">
+                        <li class="mb-2"><strong>Acceder a tus clases:</strong> Entra a <em>Mis clases</em> o selecciona un material reciente desde tu <em>Dashboard</em>.</li>
+                        <li class="mb-2"><strong>Elegir modo de lectura:</strong> Alterna entre <em>Vista continua</em> (con índice lateral) y <em>Modo lección</em> (paso a paso con barra de progreso).</li>
+                        <li class="mb-2"><strong>Consultar recursos:</strong> Visualiza o descarga los archivos de apoyo permitidos y reproduce videos o audios integrados.</li>
+                        <li><strong>Responder evaluaciones:</strong> Al final del material, responde la evaluación dentro de los intentos permitidos para ver tu calificación y retroalimentación.</li>
+                    </ol>
+                {% else %}
+                    <p class="text-muted mb-0">Inicia sesión con tu cuenta institucional para acceder a las herramientas de tu rol.</p>
+                {% endif %}
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-dismiss="modal">Entendido</button>
+            </div>
+        </div>
+    </div>
+</div>

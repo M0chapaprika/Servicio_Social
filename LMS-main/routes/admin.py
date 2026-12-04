@@ -1,6 +1,10 @@
-from flask import Blueprint, flash, redirect, render_template, request, url_for
-from werkzeug.security import generate_password_hash
+import csv
+import io
 from datetime import date
+
+from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
+from sqlalchemy.exc import SQLAlchemyError
+from werkzeug.security import generate_password_hash
 
 from extensions import db
 from models import (
@@ -8,8 +12,10 @@ from models import (
     Carrera,
     Clase,
     ClaseProfesor,
+    ConsultaMaterial,
     Inscripcion,
     Materia,
+    Material,
     PeriodoAcademico,
     Profesor,
     Rol,
@@ -63,17 +69,15 @@ def obtener_apellidos_desde_formulario():
 @admin_bp.route("/dashboard")
 @role_required("ADMINISTRADOR")
 def dashboard():
-    hoy = date.today()
-    inicio_mes = date(hoy.year, hoy.month, 1)
-
     stats = {
         "alumnos": Alumno.query.join(Usuario).filter(Usuario.activo.is_(True)).count(),
         "profesores": Profesor.query.join(Usuario).filter(Usuario.activo.is_(True)).count(),
         "materias": Materia.query.filter(Materia.activa.is_(True)).count(),
         "clases": Clase.query.filter(Clase.activa.is_(True)).count(),
 
-        "clases_mes": Clase.query.filter(Clase.creado_en >= inicio_mes).count(),
-        "usuarios_mes": Usuario.query.filter(Usuario.creado_en >= inicio_mes).count(),
+        "materiales_publicados": Material.query.filter(Material.estado == "PUBLICADO").count(),
+        "materiales_borradores": Material.query.filter(Material.estado == "BORRADOR").count(),
+        "consultas_total": ConsultaMaterial.query.count(),
         "clases_activas": Clase.query.filter(Clase.activa.is_(True)).count(),
         "clases_inactivas": Clase.query.filter(Clase.activa.is_(False)).count(),
     }
@@ -297,6 +301,240 @@ def desactivar_usuario(tipo, usuario_id):
     db.session.commit()
 
     flash("Usuario desactivado correctamente.", "success")
+    return redirect(url_for("admin.usuarios", tipo=tipo))
+
+
+@admin_bp.route("/usuarios/<tipo>/plantilla-csv")
+@role_required("ADMINISTRADOR")
+def descargar_plantilla_csv(tipo):
+    if tipo not in {"alumnos", "profesores"}:
+        return render_template("errors/404.html"), 404
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    if tipo == "alumnos":
+        writer.writerow([
+            "nombre",
+            "apellido_paterno",
+            "apellido_materno",
+            "correo",
+            "identificador",
+            "carrera_clave",
+            "cuatrimestre",
+            "password",
+        ])
+        writer.writerow([
+            "Juan",
+            "Pérez",
+            "López",
+            "juan.perez@upq.edu.mx",
+            "123045678",
+            "ISC",
+            "3",
+            "",
+        ])
+    else:
+        writer.writerow([
+            "nombre",
+            "apellido_paterno",
+            "apellido_materno",
+            "correo",
+            "identificador",
+            "especialidad",
+            "password",
+        ])
+        writer.writerow([
+            "María",
+            "González",
+            "Ruiz",
+            "maria.gonzalez@upq.edu.mx",
+            "EMP-1001",
+            "Ingeniería de Software",
+            "",
+        ])
+
+    csv_content = "\ufeff" + output.getvalue()
+    return Response(
+        csv_content,
+        mimetype="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f"attachment; filename=plantilla_{tipo}.csv"
+        },
+    )
+
+
+@admin_bp.route("/usuarios/<tipo>/importar-csv", methods=["POST"])
+@role_required("ADMINISTRADOR")
+def importar_usuarios_csv(tipo):
+    if tipo not in {"alumnos", "profesores"}:
+        return render_template("errors/404.html"), 404
+
+    archivo = request.files.get("archivo_csv")
+    if not archivo or not archivo.filename or not archivo.filename.lower().endswith(".csv"):
+        flash("Selecciona un archivo CSV válido (.csv).", "danger")
+        return redirect(url_for("admin.usuarios", tipo=tipo))
+
+    try:
+        contenido = archivo.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        flash("El archivo CSV debe estar codificado en UTF-8.", "danger")
+        return redirect(url_for("admin.usuarios", tipo=tipo))
+
+    reader = csv.DictReader(io.StringIO(contenido))
+    if not reader.fieldnames:
+        flash("El archivo CSV está vacío o no tiene encabezados.", "danger")
+        return redirect(url_for("admin.usuarios", tipo=tipo))
+
+    headers_norm = {h.strip().lower() for h in reader.fieldnames if h}
+    requeridos = (
+        {"nombre", "apellido_paterno", "correo", "identificador", "carrera_clave", "cuatrimestre"}
+        if tipo == "alumnos"
+        else {"nombre", "apellido_paterno", "correo", "identificador"}
+    )
+    faltantes = sorted(requeridos - headers_norm)
+    if faltantes:
+        flash(
+            f"Faltan columnas obligatorias en el CSV: {', '.join(faltantes)}.",
+            "danger",
+        )
+        return redirect(url_for("admin.usuarios", tipo=tipo))
+
+    rol = get_role("ALUMNO" if tipo == "alumnos" else "PROFESOR")
+    carreras_por_clave = (
+        {
+            c.clave.strip().upper(): c
+            for c in Carrera.query.filter(Carrera.activa.is_(True)).all()
+        }
+        if tipo == "alumnos"
+        else {}
+    )
+
+    correos_existentes = {
+        row[0].lower()
+        for row in db.session.query(Usuario.correo).all()
+        if row[0]
+    }
+    if tipo == "alumnos":
+        ids_existentes = {
+            row[0]
+            for row in db.session.query(Alumno.matricula).all()
+            if row[0]
+        }
+    else:
+        ids_existentes = {
+            row[0]
+            for row in db.session.query(Profesor.numero_empleado).all()
+            if row[0]
+        }
+
+    creados = 0
+    omitidas = []
+
+    for num_fila, raw_row in enumerate(reader, start=2):
+        row = {
+            (k.strip().lower() if k else ""): (v.strip() if isinstance(v, str) else "")
+            for k, v in raw_row.items()
+        }
+
+        if not any(row.values()):
+            continue
+
+        nombre = row.get("nombre", "")
+        apellido_paterno = row.get("apellido_paterno", "")
+        apellido_materno = row.get("apellido_materno", "") or None
+        correo = row.get("correo", "").lower()
+        identificador = row.get("identificador", "")
+        password = row.get("password", "") or identificador
+
+        if not nombre or not apellido_paterno or not correo or not identificador:
+            omitidas.append(f"Fila {num_fila}: faltan campos obligatorios")
+            continue
+
+        if "@" not in correo:
+            omitidas.append(f"Fila {num_fila}: correo inválido ({correo})")
+            continue
+
+        if correo in correos_existentes:
+            omitidas.append(f"Fila {num_fila}: correo duplicado ({correo})")
+            continue
+
+        if identificador in ids_existentes:
+            etiqueta = "matrícula" if tipo == "alumnos" else "número de empleado"
+            omitidas.append(f"Fila {num_fila}: {etiqueta} duplicado ({identificador})")
+            continue
+
+        carrera = None
+        cuatrimestre = None
+        especialidad = None
+
+        if tipo == "alumnos":
+            carrera_clave = row.get("carrera_clave", "").upper()
+            carrera = carreras_por_clave.get(carrera_clave)
+            if carrera is None:
+                omitidas.append(f"Fila {num_fila}: clave de carrera inexistente ({carrera_clave or 'vacía'})")
+                continue
+
+            cuatri_raw = row.get("cuatrimestre", "")
+            try:
+                cuatrimestre = int(cuatri_raw)
+                if not (1 <= cuatrimestre <= 12):
+                    raise ValueError
+            except ValueError:
+                omitidas.append(f"Fila {num_fila}: cuatrimestre inválido ({cuatri_raw or 'vacío'})")
+                continue
+        else:
+            especialidad = row.get("especialidad", "") or None
+
+        try:
+            with db.session.begin_nested():
+                usuario = Usuario(
+                    nombre=nombre[:80],
+                    apellido_paterno=apellido_paterno[:80],
+                    apellido_materno=apellido_materno[:80] if apellido_materno else None,
+                    correo=correo[:150],
+                    password_hash=generate_password_hash(password),
+                    activo=True,
+                    rol=rol,
+                )
+                db.session.add(usuario)
+                db.session.flush()
+
+                if tipo == "alumnos":
+                    perfil = Alumno(
+                        usuario_id=usuario.id,
+                        matricula=identificador[:30],
+                        carrera_id=carrera.id,
+                        cuatrimestre=cuatrimestre,
+                    )
+                else:
+                    perfil = Profesor(
+                        usuario_id=usuario.id,
+                        numero_empleado=identificador[:30],
+                        especialidad=especialidad[:150] if especialidad else None,
+                    )
+
+                db.session.add(perfil)
+                db.session.flush()
+
+            correos_existentes.add(correo)
+            ids_existentes.add(identificador)
+            creados += 1
+        except SQLAlchemyError:
+            omitidas.append(f"Fila {num_fila}: error al guardar en base de datos")
+
+    db.session.commit()
+
+    if creados > 0:
+        flash(f"Importación completada: se crearon {creados} usuarios.", "success")
+    else:
+        flash("No se creó ningún usuario nuevo desde el archivo CSV.", "warning")
+
+    if omitidas:
+        detalle = " | ".join(omitidas[:8])
+        extra = f" ... y {len(omitidas) - 8} filas más." if len(omitidas) > 8 else ""
+        flash(f"Filas omitidas ({len(omitidas)}): {detalle}{extra}", "warning")
+
     return redirect(url_for("admin.usuarios", tipo=tipo))
 
 

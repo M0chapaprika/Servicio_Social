@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from flask_login import UserMixin
-from sqlalchemy.dialects.postgresql import ENUM as PGEnum
+from sqlalchemy.dialects.postgresql import ENUM as PGEnum, JSONB
 
 from extensions import db
 
@@ -33,6 +33,18 @@ AlcanceMaterial = PGEnum(
 TipoRecurso = PGEnum(
     "PDF", "IMAGEN", "VIDEO", "AUDIO", "DOCUMENTO", "PRESENTACION", "ENLACE",
     name="tipo_recurso",
+    create_type=False,
+)
+
+TipoBloque = PGEnum(
+    "TEXTO", "IMAGEN", "VIDEO", "AUDIO", "DOCUMENTO", "ENLACE", "DOS_COLUMNAS",
+    name="tipo_bloque",
+    create_type=False,
+)
+
+TipoPregunta = PGEnum(
+    "OPCION_MULTIPLE", "VERDADERO_FALSO",
+    name="tipo_pregunta",
     create_type=False,
 )
 
@@ -351,6 +363,13 @@ class Alumno(db.Model):
     consultas_material = db.relationship(
         "ConsultaMaterial",
         back_populates="alumno",
+        lazy=True
+    )
+
+    intentos_evaluacion = db.relationship(
+        "IntentoEvaluacion",
+        back_populates="alumno",
+        cascade="all, delete-orphan",
         lazy=True
     )
 
@@ -894,11 +913,26 @@ class Material(db.Model):
         order_by="RecursoMaterial.orden"
     )
 
+    bloques = db.relationship(
+        "BloqueMaterial",
+        back_populates="material",
+        cascade="all, delete-orphan",
+        lazy=True,
+        order_by="BloqueMaterial.orden"
+    )
+
     consultas = db.relationship(
         "ConsultaMaterial",
         back_populates="material",
         cascade="all, delete-orphan",
         lazy=True
+    )
+
+    evaluacion = db.relationship(
+        "Evaluacion",
+        back_populates="material",
+        uselist=False,
+        cascade="all, delete-orphan"
     )
 
     def __repr__(self):
@@ -1051,6 +1085,72 @@ class RecursoMaterial(db.Model):
         return f"<RecursoMaterial {self.nombre_original}>"
 
 
+class BloqueMaterial(db.Model):
+    __tablename__ = "bloques_material"
+
+    id = db.Column(
+        db.BigInteger,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    material_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("materiales.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    tipo = db.Column(
+        TipoBloque,
+        nullable=False
+    )
+
+    orden = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1
+    )
+
+    titulo = db.Column(
+        db.String(200),
+        nullable=True
+    )
+
+    contenido_html = db.Column(
+        db.Text,
+        nullable=True
+    )
+
+    recurso_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("recursos_material.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    url_externa = db.Column(
+        db.String(500),
+        nullable=True
+    )
+
+    config_json = db.Column(
+        JSONB,
+        nullable=True
+    )
+
+    material = db.relationship(
+        "Material",
+        back_populates="bloques"
+    )
+
+    recurso = db.relationship(
+        "RecursoMaterial",
+        lazy=True
+    )
+
+    def __repr__(self):
+        return f"<BloqueMaterial {self.tipo} orden={self.orden}>"
+
+
 class ConsultaMaterial(db.Model):
     __tablename__ = "consultas_material"
 
@@ -1102,3 +1202,225 @@ class ConsultaMaterial(db.Model):
 
     def __repr__(self):
         return f"<ConsultaMaterial material={self.material_id} alumno={self.alumno_id}>"
+
+
+class Evaluacion(db.Model):
+    __tablename__ = "evaluaciones"
+
+    id = db.Column(
+        db.BigInteger,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    material_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("materiales.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True
+    )
+
+    titulo = db.Column(
+        db.String(200),
+        nullable=False
+    )
+
+    instrucciones = db.Column(
+        db.Text,
+        nullable=True
+    )
+
+    intentos_maximos = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1
+    )
+
+    mostrar_respuestas = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True
+    )
+
+    activa = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True
+    )
+
+    creado_en = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=datetime.utcnow
+    )
+
+    material = db.relationship(
+        "Material",
+        back_populates="evaluacion"
+    )
+
+    preguntas = db.relationship(
+        "PreguntaEvaluacion",
+        back_populates="evaluacion",
+        cascade="all, delete-orphan",
+        lazy=True,
+        order_by="PreguntaEvaluacion.orden"
+    )
+
+    intentos = db.relationship(
+        "IntentoEvaluacion",
+        back_populates="evaluacion",
+        cascade="all, delete-orphan",
+        lazy=True,
+        order_by="IntentoEvaluacion.numero_intento.desc()"
+    )
+
+    def __repr__(self):
+        return f"<Evaluacion {self.titulo}>"
+
+
+class PreguntaEvaluacion(db.Model):
+    __tablename__ = "preguntas_evaluacion"
+
+    id = db.Column(
+        db.BigInteger,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    evaluacion_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("evaluaciones.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    orden = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1
+    )
+
+    enunciado = db.Column(
+        db.Text,
+        nullable=False
+    )
+
+    tipo = db.Column(
+        TipoPregunta,
+        nullable=False,
+        default="OPCION_MULTIPLE"
+    )
+
+    retroalimentacion = db.Column(
+        db.Text,
+        nullable=True
+    )
+
+    evaluacion = db.relationship(
+        "Evaluacion",
+        back_populates="preguntas"
+    )
+
+    opciones = db.relationship(
+        "OpcionPregunta",
+        back_populates="pregunta",
+        cascade="all, delete-orphan",
+        lazy=True,
+        order_by="OpcionPregunta.id"
+    )
+
+    def __repr__(self):
+        return f"<PreguntaEvaluacion {self.id} orden={self.orden}>"
+
+
+class OpcionPregunta(db.Model):
+    __tablename__ = "opciones_pregunta"
+
+    id = db.Column(
+        db.BigInteger,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    pregunta_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("preguntas_evaluacion.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    texto = db.Column(
+        db.String(500),
+        nullable=False
+    )
+
+    es_correcta = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False
+    )
+
+    pregunta = db.relationship(
+        "PreguntaEvaluacion",
+        back_populates="opciones"
+    )
+
+    def __repr__(self):
+        return f"<OpcionPregunta {self.id}>"
+
+
+class IntentoEvaluacion(db.Model):
+    __tablename__ = "intentos_evaluacion"
+
+    id = db.Column(
+        db.BigInteger,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    evaluacion_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("evaluaciones.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    alumno_id = db.Column(
+        db.BigInteger,
+        db.ForeignKey("alumnos.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    numero_intento = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1
+    )
+
+    calificacion = db.Column(
+        db.Numeric(5, 2),
+        nullable=False,
+        default=0
+    )
+
+    respuestas_json = db.Column(
+        JSONB,
+        nullable=True
+    )
+
+    realizado_en = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=datetime.utcnow
+    )
+
+    evaluacion = db.relationship(
+        "Evaluacion",
+        back_populates="intentos"
+    )
+
+    alumno = db.relationship(
+        "Alumno",
+        back_populates="intentos_evaluacion"
+    )
+
+    def __repr__(self):
+        return f"<IntentoEvaluacion eval={self.evaluacion_id} alumno={self.alumno_id} intento={self.numero_intento}>"

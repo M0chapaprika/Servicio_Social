@@ -8,6 +8,7 @@ from extensions import csrf, db, login_manager, migrate
 from models import Rol, Usuario
 from routes import register_blueprints
 from db_bootstrap import inicializar_base_datos
+from utils.html_sanitizer import obtener_embed_url
 
 
 def create_app(config_object=Config):
@@ -21,13 +22,15 @@ def create_app(config_object=Config):
 
     login_manager.login_message = "Inicia sesión para continuar."
 
-    inicializar_base_datos(app, db)
+    if not app.config.get("TESTING"):
+        inicializar_base_datos(app, db)
 
     register_login_manager()
     register_routes(app)
     register_blueprints(app)
     register_cli(app)
     register_error_handlers(app)
+    app.jinja_env.filters["embed_url"] = obtener_embed_url
 
     return app
 

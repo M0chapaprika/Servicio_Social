@@ -39,6 +39,18 @@ EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
 
+DO $$ BEGIN
+    CREATE TYPE tipo_bloque AS ENUM ('TEXTO', 'IMAGEN', 'VIDEO', 'AUDIO', 'DOCUMENTO', 'ENLACE', 'DOS_COLUMNAS');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+    CREATE TYPE tipo_pregunta AS ENUM ('OPCION_MULTIPLE', 'VERDADERO_FALSO');
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
 -- ------------------------------------------------------------
 -- Función utilitaria para actualizar automáticamente
 -- la columna actualizado_en (equivalente a ON UPDATE
@@ -215,6 +227,31 @@ CREATE TABLE clase_profesores (
 CREATE INDEX idx_clase_profesores_profesor ON clase_profesores (profesor_id);
 
 -- ------------------------------------------------------------
+-- Tabla: unidades
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS unidades (
+    id              BIGSERIAL PRIMARY KEY,
+    clase_id        BIGINT NOT NULL REFERENCES clases(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    titulo          VARCHAR(200) NOT NULL,
+    descripcion     TEXT,
+    orden           INTEGER NOT NULL DEFAULT 1,
+    activa          BOOLEAN NOT NULL DEFAULT TRUE,
+    creado_en       TIMESTAMP NOT NULL DEFAULT NOW(),
+    actualizado_en  TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_unidades_clase ON unidades (clase_id);
+CREATE INDEX IF NOT EXISTS idx_unidades_orden ON unidades (clase_id, orden);
+
+DO $$ BEGIN
+    CREATE TRIGGER trg_unidades_actualizado_en
+        BEFORE UPDATE ON unidades
+        FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+-- ------------------------------------------------------------
 -- Tabla: inscripciones
 -- ------------------------------------------------------------
 CREATE TABLE inscripciones (
@@ -237,16 +274,16 @@ CREATE TRIGGER trg_inscripciones_actualizado_en
 -- ------------------------------------------------------------
 -- Tabla: materiales
 -- ------------------------------------------------------------
-CREATE TABLE materiales (
+CREATE TABLE IF NOT EXISTS materiales (
     id                          BIGSERIAL PRIMARY KEY,
-    clase_id                    BIGINT NOT NULL REFERENCES clases(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    unidad_id                   BIGINT NOT NULL REFERENCES unidades(id) ON DELETE CASCADE ON UPDATE CASCADE,
     profesor_id                 BIGINT NOT NULL REFERENCES profesores(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     titulo                      VARCHAR(200) NOT NULL,
     descripcion_corta           VARCHAR(500),
     introduccion                TEXT NOT NULL,
     objetivo                    TEXT NOT NULL,
     metodologia_trabajo         TEXT NOT NULL,
-    detalles_material            TEXT NOT NULL,
+    detalles_material           TEXT NOT NULL,
     referencias_bibliograficas  TEXT NOT NULL,
     conclusion                  TEXT NOT NULL,
     portada_ruta                VARCHAR(500),
@@ -256,30 +293,46 @@ CREATE TABLE materiales (
     fecha_publicacion           TIMESTAMP,
     activo                      BOOLEAN NOT NULL DEFAULT TRUE,
     creado_en                   TIMESTAMP NOT NULL DEFAULT NOW(),
-    actualizado_en               TIMESTAMP NOT NULL DEFAULT NOW()
+    actualizado_en              TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_materiales_clase ON materiales (clase_id);
-CREATE INDEX idx_materiales_profesor ON materiales (profesor_id);
-CREATE INDEX idx_materiales_estado ON materiales (estado);
-CREATE INDEX idx_materiales_publicacion ON materiales (fecha_publicacion);
-CREATE INDEX idx_materiales_activo ON materiales (activo);
+CREATE INDEX IF NOT EXISTS idx_materiales_unidad ON materiales (unidad_id);
+CREATE INDEX IF NOT EXISTS idx_materiales_profesor ON materiales (profesor_id);
+CREATE INDEX IF NOT EXISTS idx_materiales_estado ON materiales (estado);
+CREATE INDEX IF NOT EXISTS idx_materiales_publicacion ON materiales (fecha_publicacion);
+CREATE INDEX IF NOT EXISTS idx_materiales_activo ON materiales (activo);
 
-CREATE TRIGGER trg_materiales_actualizado_en
-    BEFORE UPDATE ON materiales
-    FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
+DO $$ BEGIN
+    CREATE TRIGGER trg_materiales_actualizado_en
+        BEFORE UPDATE ON materiales
+        FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
 
 -- ------------------------------------------------------------
 -- Tabla: material_alumnos
 -- ------------------------------------------------------------
-CREATE TABLE material_alumnos (
+CREATE TABLE IF NOT EXISTS material_alumnos (
     material_id     BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
     alumno_id       BIGINT NOT NULL REFERENCES alumnos(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     asignado_en     TIMESTAMP NOT NULL DEFAULT NOW(),
     PRIMARY KEY (material_id, alumno_id)
 );
 
-CREATE INDEX idx_material_alumnos_alumno ON material_alumnos (alumno_id);
+CREATE INDEX IF NOT EXISTS idx_material_alumnos_alumno ON material_alumnos (alumno_id);
+
+-- ------------------------------------------------------------
+-- Tabla: material_colaboradores
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS material_colaboradores (
+    material_id     BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    profesor_id     BIGINT NOT NULL REFERENCES profesores(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    autorizado_en   TIMESTAMP NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (material_id, profesor_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_material_colaboradores_profesor ON material_colaboradores (profesor_id);
 
 -- ------------------------------------------------------------
 -- Tabla: recursos_material
@@ -303,6 +356,25 @@ CREATE INDEX idx_recursos_tipo ON recursos_material (tipo);
 CREATE INDEX idx_recursos_orden ON recursos_material (material_id, orden);
 
 -- ------------------------------------------------------------
+-- Tabla: bloques_material
+-- ------------------------------------------------------------
+CREATE TABLE bloques_material (
+    id                  BIGSERIAL PRIMARY KEY,
+    material_id         BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    tipo                tipo_bloque NOT NULL,
+    orden               INTEGER NOT NULL DEFAULT 1,
+    titulo              VARCHAR(200),
+    contenido_html      TEXT,
+    recurso_id          BIGINT REFERENCES recursos_material(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    url_externa         VARCHAR(500),
+    config_json         JSONB
+);
+
+CREATE INDEX idx_bloques_material ON bloques_material (material_id);
+CREATE INDEX idx_bloques_orden ON bloques_material (material_id, orden);
+CREATE INDEX idx_bloques_recurso ON bloques_material (recurso_id);
+
+-- ------------------------------------------------------------
 -- Tabla: consultas_material
 -- ------------------------------------------------------------
 CREATE TABLE consultas_material (
@@ -317,5 +389,61 @@ CREATE TABLE consultas_material (
 
 CREATE INDEX idx_consultas_alumno ON consultas_material (alumno_id);
 CREATE INDEX idx_consultas_ultima ON consultas_material (ultima_consulta);
+
+-- ------------------------------------------------------------
+-- Tabla: evaluaciones
+-- ------------------------------------------------------------
+CREATE TABLE evaluaciones (
+    id                  BIGSERIAL PRIMARY KEY,
+    material_id         BIGINT NOT NULL UNIQUE REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    titulo              VARCHAR(200) NOT NULL,
+    instrucciones       TEXT,
+    intentos_maximos    INTEGER NOT NULL DEFAULT 1,
+    mostrar_respuestas  BOOLEAN NOT NULL DEFAULT TRUE,
+    activa              BOOLEAN NOT NULL DEFAULT TRUE,
+    creado_en           TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_evaluaciones_intentos CHECK (intentos_maximos >= 1)
+);
+
+-- ------------------------------------------------------------
+-- Tabla: preguntas_evaluacion
+-- ------------------------------------------------------------
+CREATE TABLE preguntas_evaluacion (
+    id                  BIGSERIAL PRIMARY KEY,
+    evaluacion_id       BIGINT NOT NULL REFERENCES evaluaciones(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    orden               INTEGER NOT NULL DEFAULT 1,
+    enunciado           TEXT NOT NULL,
+    tipo                tipo_pregunta NOT NULL DEFAULT 'OPCION_MULTIPLE',
+    retroalimentacion   TEXT
+);
+
+CREATE INDEX idx_preguntas_evaluacion ON preguntas_evaluacion (evaluacion_id, orden);
+
+-- ------------------------------------------------------------
+-- Tabla: opciones_pregunta
+-- ------------------------------------------------------------
+CREATE TABLE opciones_pregunta (
+    id                  BIGSERIAL PRIMARY KEY,
+    pregunta_id         BIGINT NOT NULL REFERENCES preguntas_evaluacion(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    texto               VARCHAR(500) NOT NULL,
+    es_correcta         BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE INDEX idx_opciones_pregunta ON opciones_pregunta (pregunta_id);
+
+-- ------------------------------------------------------------
+-- Tabla: intentos_evaluacion
+-- ------------------------------------------------------------
+CREATE TABLE intentos_evaluacion (
+    id                  BIGSERIAL PRIMARY KEY,
+    evaluacion_id       BIGINT NOT NULL REFERENCES evaluaciones(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    alumno_id           BIGINT NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    numero_intento      INTEGER NOT NULL DEFAULT 1,
+    calificacion        NUMERIC(5, 2) NOT NULL DEFAULT 0,
+    respuestas_json     JSONB,
+    realizado_en        TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_intentos_evaluacion_alumno ON intentos_evaluacion (evaluacion_id, alumno_id);
 
 COMMIT;
