@@ -1,10 +1,3 @@
--- ============================================================
--- LMS UPQ - Migración idempotente: bloques modulares de material
--- Patrón de Composición (bloques_material + ENUM tipo_bloque)
--- Ejecutar contra una base de datos PostgreSQL existente:
---   psql -U <usuario> -d lms_upq -f 05_migration_bloques.sql
--- ============================================================
-
 BEGIN;
 
 DO $$ BEGIN

@@ -98,11 +98,11 @@
             if (!existingResources.length) return "";
             const filtered = filterType
                 ? existingResources.filter((r) => {
-                      if (filterType === "DOCUMENTO") {
-                          return ["PDF", "DOCUMENTO", "PRESENTACION"].includes(r.tipo);
-                      }
-                      return r.tipo === filterType;
-                  })
+                    if (filterType === "DOCUMENTO") {
+                        return ["PDF", "DOCUMENTO", "PRESENTACION"].includes(r.tipo);
+                    }
+                    return r.tipo === filterType;
+                })
                 : existingResources;
 
             if (!filtered.length) return "";

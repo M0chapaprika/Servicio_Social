@@ -1,36 +1,9 @@
-"""
-LMS UPQ - Bootstrap de base de datos
-=====================================
-
-Este módulo se ejecuta automáticamente al arrancar la aplicación
-(ver app.py -> create_app()). Es completamente IDEMPOTENTE:
-
-  1. Si el esquema (tablas) todavía NO existe -> lo crea por completo
-     (tipos ENUM, tablas, índices, triggers) y siembra los roles base
-     y la oferta académica de la UPQ.
-     Si el esquema YA existe -> no hace nada de esto (no se vuelve a
-     ejecutar).
-
-  2. Siempre revisa si ya existe un usuario ADMINISTRADOR:
-       - Si ya existe -> no hace nada más.
-       - Si no existe -> lo crea usando los datos definidos en el
-         archivo .env (ADMIN_NOMBRE, ADMIN_APELLIDO_PATERNO,
-         ADMIN_APELLIDO_MATERNO, ADMIN_CORREO, ADMIN_PASSWORD).
-
-No depende de scripts externos (.sql / .sh): todo vive en este
-archivo para poder invocarse directamente desde app.py.
-"""
-
 import os
 from pathlib import Path
 
 from werkzeug.security import generate_password_hash
 
 
-# ------------------------------------------------------------
-# DDL completo del esquema (equivalente a postgresql/01_schema.sql,
-# sin BEGIN/COMMIT porque la transacción se maneja aquí mismo).
-# ------------------------------------------------------------
 SCHEMA_SQL = """
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -430,13 +403,6 @@ CREATE TABLE IF NOT EXISTS intentos_evaluacion (
 CREATE INDEX IF NOT EXISTS idx_intentos_evaluacion_alumno ON intentos_evaluacion (evaluacion_id, alumno_id);
 """
 
-
-# ------------------------------------------------------------
-# Semillas: roles base y oferta académica de la UPQ.
-# Con ON CONFLICT DO NOTHING son seguras de ejecutar siempre,
-# pero solo se llaman la primera vez (cuando el esquema aún
-# no existía) para no hacer trabajo de más en cada arranque.
-# ------------------------------------------------------------
 ROLES_SQL = """
 INSERT INTO roles (nombre, descripcion) VALUES
     ('ADMINISTRADOR', 'Gestiona usuarios, materias, clases y asignaciones'),
@@ -503,12 +469,6 @@ def _obtener_o_crear_rol_administrador(cursor):
 
 
 def _crear_administrador_desde_env(cursor):
-    """
-    Lee los datos del administrador inicial desde las variables de
-    entorno (ya cargadas por config.py a partir de .env) y lo crea.
-    Si falta ADMIN_PASSWORD, no crea nada y solo avisa por consola
-    (no se puede generar una contraseña seria por defecto).
-    """
     correo = os.getenv("ADMIN_CORREO", "admin@upq.edu.mx").strip().lower()
     password = os.getenv("ADMIN_PASSWORD")
 
@@ -551,10 +511,6 @@ def _crear_administrador_desde_env(cursor):
 
 
 def _aplicar_migraciones_sql(cursor):
-    """
-    Aplica en orden alfabético todos los scripts *_migration_*.sql
-    presentes en la raíz del proyecto de forma idempotente.
-    """
     base_dir = Path(__file__).resolve().parent
     migration_files = sorted(base_dir.glob("*_migration_*.sql"))
 
@@ -573,10 +529,6 @@ def _aplicar_migraciones_sql(cursor):
 
 
 def inicializar_base_datos(app, db):
-    """
-    Punto de entrada único. Llamar una vez desde create_app(),
-    después de db.init_app(app).
-    """
     with app.app_context():
         conexion = db.engine.raw_connection()
 

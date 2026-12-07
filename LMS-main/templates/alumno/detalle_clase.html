@@ -160,12 +160,12 @@
                                         <!-- Portada en miniatura clickeable -->
                                         {% if material.portada_ruta %}
                                             <a href="{{ url_for('alumno.ver_portada', material_id=material.id) }}"
-                                               target="_blank"
-                                               class="portada-thumb-link"
-                                               title="Ver portada completa">
-                                                <img src="{{ url_for('alumno.ver_portada', material_id=material.id) }}"
-                                                     alt="Portada: {{ material.titulo }}"
-                                                     class="portada-thumb">
+                                                target="_blank"
+                                                class="portada-thumb-link"
+                                                title="Ver portada completa">
+                                                    <img src="{{ url_for('alumno.ver_portada', material_id=material.id) }}"
+                                                        alt="Portada: {{ material.titulo }}"
+                                                        class="portada-thumb">
                                             </a>
                                         {% else %}
                                             <div class="portada-thumb d-flex align-items-center justify-content-center text-muted bg-light">
@@ -210,9 +210,9 @@
                                         <div class="d-flex gap-2 flex-wrap">
                                             {% if material.portada_ruta %}
                                                 <a href="{{ url_for('alumno.ver_portada', material_id=material.id) }}"
-                                                   target="_blank"
-                                                   class="btn btn-sm btn-outline-info rounded-pill">
-                                                    <i class="bi bi-image me-1"></i>Portada
+                                                    target="_blank"
+                                                    class="btn btn-sm btn-outline-info rounded-pill">
+                                                        <i class="bi bi-image me-1"></i>Portada
                                                 </a>
                                             {% endif %}
                                             <a class="btn btn-primary rounded-pill px-4" href="{{ url_for('alumno.material', material_id=material.id) }}">

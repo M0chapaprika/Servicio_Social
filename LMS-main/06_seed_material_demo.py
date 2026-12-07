@@ -1,31 +1,3 @@
-"""
-LMS UPQ - Material educativo de prueba: Estructura de Datos
-================================================================
-
-A diferencia de 05_seed_datos_prueba_isc.py (que crea profesores y
-alumnos desde cero), este script asume que YA EXISTEN profesores y
-alumnos de prueba en la base de datos (como ya es tu caso) y solo
-agrega lo que falta para tener un material educativo real de
-ejemplo:
-
-  1. Verifica/crea la materia "Estructura de Datos" (4to cuatrimestre
-     de la retícula oficial de ISC que compartiste).
-  2. Verifica/crea un periodo académico vigente.
-  3. Verifica/crea una Clase para esa materia.
-  4. Asigna al primer profesor de prueba encontrado como titular.
-  5. Inscribe a los alumnos de prueba encontrados (si no lo estaban).
-  6. Crea una Unidad ("Unidad 1: Introducción a las Estructuras de
-     Datos").
-  7. Crea un Material completo (con las 6 secciones de la metodología
-     Uskov redactadas, no placeholders) dentro de esa unidad,
-     publicado y con descarga permitida.
-
-Es IDEMPOTENTE: se puede correr varias veces sin duplicar nada.
-
-Uso:
-    python 06_seed_material_demo.py
-"""
-
 import os
 import sys
 from urllib.parse import unquote, urlparse
@@ -109,23 +81,23 @@ MATERIAL = {
         "combina las cuatro estructuras vistas."
     ),
     "detalles_material": (
-        "1. Arreglos (arrays): bloque contiguo de memoria de tamaño "
+        "1) Arreglos (arrays): bloque contiguo de memoria de tamaño "
         "fijo. Acceso a cualquier elemento en tiempo constante O(1) "
         "mediante índice, pero insertar o eliminar en medio del "
         "arreglo requiere desplazar elementos, con costo O(n).\n\n"
-        "2. Listas ligadas (linked lists): secuencia de nodos donde "
+        "2) Listas ligadas (linked lists): secuencia de nodos donde "
         "cada nodo almacena un dato y una referencia (puntero) al "
         "siguiente nodo. Insertar o eliminar al inicio cuesta O(1), "
         "pero acceder a un elemento por posición requiere recorrer "
         "la lista, con costo O(n). No requieren que la memoria sea "
         "contigua ni de tamaño fijo.\n\n"
-        "3. Pilas (stacks): estructura con disciplina LIFO (Last In, "
+        "3) Pilas (stacks): estructura con disciplina LIFO (Last In, "
         "First Out) — el último elemento en entrar es el primero en "
         "salir. Operaciones principales: push (insertar) y pop "
         "(extraer), ambas en O(1). Se usan, por ejemplo, para el "
         "manejo de llamadas a funciones (call stack) y para "
         "deshacer/rehacer acciones.\n\n"
-        "4. Colas (queues): estructura con disciplina FIFO (First "
+        "4) Colas (queues): estructura con disciplina FIFO (First "
         "In, First Out) — el primer elemento en entrar es el primero "
         "en salir. Operaciones principales: enqueue (insertar al "
         "final) y dequeue (extraer del frente), ambas en O(1) cuando "

@@ -190,7 +190,7 @@ def test_envio_y_autocalificacion_evaluacion(client, seed_data):
     assert len(intentos) == 1
     assert float(intentos[0].calificacion) == 50.00
 
-    # Segundo intento excede intentos_maximos=1 -> no debe crear nuevo intento
+    # Segundo intento excede intentos_maximos=1, por lo tanto no debe crear nuevo intento
     client.post(
         f"/alumno/materiales/{mat.id}/evaluacion/enviar",
         data={

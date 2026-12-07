@@ -1,13 +1,3 @@
-#!/usr/bin/env bash
-# ============================================================
-# LMS UPQ - Inicialización completa de la base de datos PostgreSQL
-# ============================================================
-# Uso:
-#   DATABASE_URL="postgresql://usuario:password@host:5432/lms_upq" ./run_init.sh
-#
-# Requiere: psql (cliente de PostgreSQL) y python3 con
-# psycopg2-binary y werkzeug instalados.
-
 set -euo pipefail
 
 DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/lms_upq}"

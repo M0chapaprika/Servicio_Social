@@ -186,11 +186,6 @@ def obtener_materiales_disponibles(alumno, clase_id=None):
 
 
 def obtener_unidades_con_materiales(alumno, clase_id):
-    """
-    Organiza los materiales disponibles de una clase por Unidad,
-    igual que los ve el profesor, para que el alumno tenga la misma
-    estructura de contenidos.
-    """
     unidades = (
         Unidad.query
         .filter_by(clase_id=clase_id, activa=True)
@@ -214,7 +209,7 @@ def obtener_unidades_con_materiales(alumno, clase_id):
 
 
 # =============================================================================
-# RUTAS DEL ALUMNO
+# | RUTAS DEL ALUMNO                                                          |
 # =============================================================================
 
 @alumno_bp.route("/dashboard")
@@ -407,9 +402,6 @@ def enviar_evaluacion(material_id):
 @alumno_bp.route("/portada/<int:material_id>")
 @role_required("ALUMNO")
 def ver_portada(material_id):
-    """
-    Sirve la imagen de portada de un material si el alumno tiene acceso.
-    """
     alumno = current_alumno()
     material = Material.query.get_or_404(material_id)
 

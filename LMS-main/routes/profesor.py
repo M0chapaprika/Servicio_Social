@@ -157,11 +157,6 @@ def profesor_unidad_or_404(unidad_id):
 
 
 def profesor_material_propio_or_404(material_id):
-    """
-    Para acciones de gestion (editar, publicar, archivar, compartir):
-    SOLO el profesor que creo el material puede hacerlo. Compartir un
-    material no le da permisos de edicion a nadie mas.
-    """
     profesor = current_profesor()
 
     material = Material.query.filter_by(
@@ -173,11 +168,6 @@ def profesor_material_propio_or_404(material_id):
 
 
 def profesor_material_visible_or_404(material_id):
-    """
-    Para VER un material (detalle, recursos): el dueno, o cualquier
-    profesor que el dueno haya autorizado explicitamente como
-    colaborador. Cualquier otro profesor recibe 403.
-    """
     profesor = current_profesor()
     material = Material.query.get_or_404(material_id)
 
@@ -244,8 +234,6 @@ def clases_del_profesor(profesor_id, solo_activas=False):
 
 
 def unidades_del_profesor(profesor_id):
-    """Todas las unidades de todas las clases que imparte el profesor,
-    usadas para el selector al mover/crear un material."""
     return (
         Unidad.query
         .join(ClaseProfesor, ClaseProfesor.clase_id == Unidad.clase_id)
@@ -1001,10 +989,6 @@ def detalle_material(material_id):
 @profesor_bp.route("/materiales/<int:material_id>/compartir", methods=["GET", "POST"])
 @role_required("PROFESOR")
 def compartir_material(material_id):
-    """
-    Solo el profesor dueno del material puede autorizar (o quitar la
-    autorizacion) a otros profesores para verlo y usarlo.
-    """
     profesor, material = profesor_material_propio_or_404(material_id)
 
     otros_profesores = (
@@ -1600,13 +1584,6 @@ def importar_material(unidad_id):
 @profesor_bp.route("/uploads/<path:filename>")
 @role_required("PROFESOR")
 def archivo(filename):
-    """
-    Correccion de seguridad (IDOR): antes cualquier profesor
-    autenticado podia leer cualquier archivo de cualquier material
-    con solo conocer/adivinar la ruta. Ahora se verifica que el
-    material dueno del archivo sea propio o este autorizado como
-    colaborador antes de servir el archivo.
-    """
     profesor = current_profesor()
 
     material_id_str = filename.split("/", 1)[0]

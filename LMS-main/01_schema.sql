@@ -1,20 +1,7 @@
--- ============================================================
--- LMS UPQ - Esquema inicial para PostgreSQL
--- Convertido desde models.py (MySQL) a PostgreSQL
--- Ejecutar contra una base de datos vacía:
---   psql -U <usuario> -d lms_upq -f 01_schema.sql
--- ============================================================
-
 BEGIN;
 
--- ------------------------------------------------------------
--- Extensiones necesarias
--- ------------------------------------------------------------
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- ------------------------------------------------------------
--- Tipos ENUM (equivalentes a los ENUM de MySQL en models.py)
--- ------------------------------------------------------------
 DO $$ BEGIN
     CREATE TYPE estado_inscripcion AS ENUM ('ACTIVO', 'BAJA', 'FINALIZADO');
 EXCEPTION
@@ -51,11 +38,7 @@ EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
 
--- ------------------------------------------------------------
--- Función utilitaria para actualizar automáticamente
--- la columna actualizado_en (equivalente a ON UPDATE
--- CURRENT_TIMESTAMP de MySQL, que Postgres no soporta nativo)
--- ------------------------------------------------------------
+
 CREATE OR REPLACE FUNCTION set_actualizado_en()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -64,9 +47,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- ------------------------------------------------------------
--- Tabla: roles
--- ------------------------------------------------------------
+
 CREATE TABLE roles (
     id              SMALLSERIAL PRIMARY KEY,
     nombre          VARCHAR(30) NOT NULL UNIQUE,
@@ -74,9 +55,7 @@ CREATE TABLE roles (
     creado_en       TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- ------------------------------------------------------------
--- Tabla: carreras
--- ------------------------------------------------------------
+
 CREATE TABLE carreras (
     id              SERIAL PRIMARY KEY,
     clave           VARCHAR(20) NOT NULL UNIQUE,
@@ -86,13 +65,12 @@ CREATE TABLE carreras (
     actualizado_en  TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+
 CREATE TRIGGER trg_carreras_actualizado_en
     BEFORE UPDATE ON carreras
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: periodos_academicos
--- ------------------------------------------------------------
+
 CREATE TABLE periodos_academicos (
     id              SERIAL PRIMARY KEY,
     nombre          VARCHAR(80) NOT NULL UNIQUE,
@@ -104,13 +82,12 @@ CREATE TABLE periodos_academicos (
     CONSTRAINT chk_periodo_fechas CHECK (fecha_fin >= fecha_inicio)
 );
 
+
 CREATE TRIGGER trg_periodos_actualizado_en
     BEFORE UPDATE ON periodos_academicos
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: usuarios
--- ------------------------------------------------------------
+
 CREATE TABLE usuarios (
     id                  BIGSERIAL PRIMARY KEY,
     rol_id              SMALLINT NOT NULL REFERENCES roles(id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -125,17 +102,17 @@ CREATE TABLE usuarios (
     actualizado_en      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+
 CREATE INDEX idx_usuarios_rol ON usuarios (rol_id);
 CREATE INDEX idx_usuarios_activo ON usuarios (activo);
 CREATE INDEX idx_usuarios_nombre ON usuarios (apellido_paterno, apellido_materno, nombre);
+
 
 CREATE TRIGGER trg_usuarios_actualizado_en
     BEFORE UPDATE ON usuarios
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: alumnos
--- ------------------------------------------------------------
+
 CREATE TABLE alumnos (
     id              BIGSERIAL PRIMARY KEY,
     usuario_id      BIGINT NOT NULL UNIQUE REFERENCES usuarios(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -147,15 +124,15 @@ CREATE TABLE alumnos (
     CONSTRAINT chk_alumnos_cuatrimestre CHECK (cuatrimestre BETWEEN 1 AND 12)
 );
 
+
 CREATE INDEX idx_alumnos_carrera ON alumnos (carrera_id);
+
 
 CREATE TRIGGER trg_alumnos_actualizado_en
     BEFORE UPDATE ON alumnos
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: profesores
--- ------------------------------------------------------------
+
 CREATE TABLE profesores (
     id                  BIGSERIAL PRIMARY KEY,
     usuario_id          BIGINT NOT NULL UNIQUE REFERENCES usuarios(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -165,13 +142,12 @@ CREATE TABLE profesores (
     actualizado_en      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+
 CREATE TRIGGER trg_profesores_actualizado_en
     BEFORE UPDATE ON profesores
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: materias
--- ------------------------------------------------------------
+
 CREATE TABLE materias (
     id              BIGSERIAL PRIMARY KEY,
     clave           VARCHAR(30) NOT NULL UNIQUE,
@@ -182,16 +158,16 @@ CREATE TABLE materias (
     actualizado_en  TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+
 CREATE INDEX idx_materias_nombre ON materias (nombre);
 CREATE INDEX idx_materias_activa ON materias (activa);
+
 
 CREATE TRIGGER trg_materias_actualizado_en
     BEFORE UPDATE ON materias
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: clases
--- ------------------------------------------------------------
+
 CREATE TABLE clases (
     id              BIGSERIAL PRIMARY KEY,
     materia_id      BIGINT NOT NULL REFERENCES materias(id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -205,17 +181,17 @@ CREATE TABLE clases (
     CONSTRAINT uq_clase_materia_periodo_grupo UNIQUE (materia_id, periodo_id, nombre_grupo)
 );
 
+
 CREATE INDEX idx_clases_materia ON clases (materia_id);
 CREATE INDEX idx_clases_periodo ON clases (periodo_id);
 CREATE INDEX idx_clases_activa ON clases (activa);
+
 
 CREATE TRIGGER trg_clases_actualizado_en
     BEFORE UPDATE ON clases
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: clase_profesores
--- ------------------------------------------------------------
+
 CREATE TABLE clase_profesores (
     clase_id        BIGINT NOT NULL REFERENCES clases(id) ON DELETE CASCADE ON UPDATE CASCADE,
     profesor_id     BIGINT NOT NULL REFERENCES profesores(id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -224,11 +200,10 @@ CREATE TABLE clase_profesores (
     PRIMARY KEY (clase_id, profesor_id)
 );
 
+
 CREATE INDEX idx_clase_profesores_profesor ON clase_profesores (profesor_id);
 
--- ------------------------------------------------------------
--- Tabla: unidades
--- ------------------------------------------------------------
+
 CREATE TABLE IF NOT EXISTS unidades (
     id              BIGSERIAL PRIMARY KEY,
     clase_id        BIGINT NOT NULL REFERENCES clases(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -240,8 +215,10 @@ CREATE TABLE IF NOT EXISTS unidades (
     actualizado_en  TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+
 CREATE INDEX IF NOT EXISTS idx_unidades_clase ON unidades (clase_id);
 CREATE INDEX IF NOT EXISTS idx_unidades_orden ON unidades (clase_id, orden);
+
 
 DO $$ BEGIN
     CREATE TRIGGER trg_unidades_actualizado_en
@@ -251,9 +228,7 @@ EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
 
--- ------------------------------------------------------------
--- Tabla: inscripciones
--- ------------------------------------------------------------
+
 CREATE TABLE inscripciones (
     id              BIGSERIAL PRIMARY KEY,
     clase_id        BIGINT NOT NULL REFERENCES clases(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -264,16 +239,16 @@ CREATE TABLE inscripciones (
     CONSTRAINT uq_inscripcion_clase_alumno UNIQUE (clase_id, alumno_id)
 );
 
+
 CREATE INDEX idx_inscripciones_alumno ON inscripciones (alumno_id);
 CREATE INDEX idx_inscripciones_estado ON inscripciones (estado);
+
 
 CREATE TRIGGER trg_inscripciones_actualizado_en
     BEFORE UPDATE ON inscripciones
     FOR EACH ROW EXECUTE FUNCTION set_actualizado_en();
 
--- ------------------------------------------------------------
--- Tabla: materiales
--- ------------------------------------------------------------
+
 CREATE TABLE IF NOT EXISTS materiales (
     id                          BIGSERIAL PRIMARY KEY,
     unidad_id                   BIGINT NOT NULL REFERENCES unidades(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -296,11 +271,13 @@ CREATE TABLE IF NOT EXISTS materiales (
     actualizado_en              TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+
 CREATE INDEX IF NOT EXISTS idx_materiales_unidad ON materiales (unidad_id);
 CREATE INDEX IF NOT EXISTS idx_materiales_profesor ON materiales (profesor_id);
 CREATE INDEX IF NOT EXISTS idx_materiales_estado ON materiales (estado);
 CREATE INDEX IF NOT EXISTS idx_materiales_publicacion ON materiales (fecha_publicacion);
 CREATE INDEX IF NOT EXISTS idx_materiales_activo ON materiales (activo);
+
 
 DO $$ BEGIN
     CREATE TRIGGER trg_materiales_actualizado_en
@@ -310,9 +287,7 @@ EXCEPTION
     WHEN duplicate_object THEN NULL;
 END $$;
 
--- ------------------------------------------------------------
--- Tabla: material_alumnos
--- ------------------------------------------------------------
+
 CREATE TABLE IF NOT EXISTS material_alumnos (
     material_id     BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
     alumno_id       BIGINT NOT NULL REFERENCES alumnos(id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -320,11 +295,10 @@ CREATE TABLE IF NOT EXISTS material_alumnos (
     PRIMARY KEY (material_id, alumno_id)
 );
 
+
 CREATE INDEX IF NOT EXISTS idx_material_alumnos_alumno ON material_alumnos (alumno_id);
 
--- ------------------------------------------------------------
--- Tabla: material_colaboradores
--- ------------------------------------------------------------
+
 CREATE TABLE IF NOT EXISTS material_colaboradores (
     material_id     BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
     profesor_id     BIGINT NOT NULL REFERENCES profesores(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -332,11 +306,10 @@ CREATE TABLE IF NOT EXISTS material_colaboradores (
     PRIMARY KEY (material_id, profesor_id)
 );
 
+
 CREATE INDEX IF NOT EXISTS idx_material_colaboradores_profesor ON material_colaboradores (profesor_id);
 
--- ------------------------------------------------------------
--- Tabla: recursos_material
--- ------------------------------------------------------------
+
 CREATE TABLE recursos_material (
     id                  BIGSERIAL PRIMARY KEY,
     material_id         BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -351,13 +324,12 @@ CREATE TABLE recursos_material (
     creado_en           TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+
 CREATE INDEX idx_recursos_material ON recursos_material (material_id);
 CREATE INDEX idx_recursos_tipo ON recursos_material (tipo);
 CREATE INDEX idx_recursos_orden ON recursos_material (material_id, orden);
 
--- ------------------------------------------------------------
--- Tabla: bloques_material
--- ------------------------------------------------------------
+
 CREATE TABLE bloques_material (
     id                  BIGSERIAL PRIMARY KEY,
     material_id         BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -370,13 +342,12 @@ CREATE TABLE bloques_material (
     config_json         JSONB
 );
 
+
 CREATE INDEX idx_bloques_material ON bloques_material (material_id);
 CREATE INDEX idx_bloques_orden ON bloques_material (material_id, orden);
 CREATE INDEX idx_bloques_recurso ON bloques_material (recurso_id);
 
--- ------------------------------------------------------------
--- Tabla: consultas_material
--- ------------------------------------------------------------
+
 CREATE TABLE consultas_material (
     id                  BIGSERIAL PRIMARY KEY,
     material_id         BIGINT NOT NULL REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -387,12 +358,11 @@ CREATE TABLE consultas_material (
     CONSTRAINT uq_consulta_material_alumno UNIQUE (material_id, alumno_id)
 );
 
+
 CREATE INDEX idx_consultas_alumno ON consultas_material (alumno_id);
 CREATE INDEX idx_consultas_ultima ON consultas_material (ultima_consulta);
 
--- ------------------------------------------------------------
--- Tabla: evaluaciones
--- ------------------------------------------------------------
+
 CREATE TABLE evaluaciones (
     id                  BIGSERIAL PRIMARY KEY,
     material_id         BIGINT NOT NULL UNIQUE REFERENCES materiales(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -405,9 +375,7 @@ CREATE TABLE evaluaciones (
     CONSTRAINT chk_evaluaciones_intentos CHECK (intentos_maximos >= 1)
 );
 
--- ------------------------------------------------------------
--- Tabla: preguntas_evaluacion
--- ------------------------------------------------------------
+
 CREATE TABLE preguntas_evaluacion (
     id                  BIGSERIAL PRIMARY KEY,
     evaluacion_id       BIGINT NOT NULL REFERENCES evaluaciones(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -417,11 +385,10 @@ CREATE TABLE preguntas_evaluacion (
     retroalimentacion   TEXT
 );
 
+
 CREATE INDEX idx_preguntas_evaluacion ON preguntas_evaluacion (evaluacion_id, orden);
 
--- ------------------------------------------------------------
--- Tabla: opciones_pregunta
--- ------------------------------------------------------------
+
 CREATE TABLE opciones_pregunta (
     id                  BIGSERIAL PRIMARY KEY,
     pregunta_id         BIGINT NOT NULL REFERENCES preguntas_evaluacion(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -429,11 +396,10 @@ CREATE TABLE opciones_pregunta (
     es_correcta         BOOLEAN NOT NULL DEFAULT FALSE
 );
 
+
 CREATE INDEX idx_opciones_pregunta ON opciones_pregunta (pregunta_id);
 
--- ------------------------------------------------------------
--- Tabla: intentos_evaluacion
--- ------------------------------------------------------------
+
 CREATE TABLE intentos_evaluacion (
     id                  BIGSERIAL PRIMARY KEY,
     evaluacion_id       BIGINT NOT NULL REFERENCES evaluaciones(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -443,6 +409,7 @@ CREATE TABLE intentos_evaluacion (
     respuestas_json     JSONB,
     realizado_en        TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
 
 CREATE INDEX idx_intentos_evaluacion_alumno ON intentos_evaluacion (evaluacion_id, alumno_id);
 

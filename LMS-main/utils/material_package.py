@@ -13,12 +13,12 @@ from utils.html_sanitizer import sanitizar_html, texto_plano
 
 PACKAGE_VERSION = "1.0"
 MAX_ZIP_ENTRIES = 200
-MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024   # 50 MB por archivo
+MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024    # 50 MB por archivo
 MAX_IMPORT_TOTAL_BYTES = 100 * 1024 * 1024  # 100 MB descomprimidos totales
 
 
 class PackageValidationError(ValueError):
-    """Error de validación al importar un paquete ZIP de material."""
+    """Error de validación al importar un paquete ZIP de material"""
 
 
 def _is_safe_zip_member(name):
@@ -359,10 +359,6 @@ def exportar_material_zip_en_memoria(material, upload_folder):
 
 
 def leer_y_validar_paquete_zip(file_stream, allowed_extensions):
-    """
-    Valida seguridad (zip-slip, límites de tamaño/entradas, extensiones permitidas)
-    y retorna (manifest_dict, archivos_bytes_por_ruta).
-    """
     try:
         zf = zipfile.ZipFile(file_stream, mode="r")
     except zipfile.BadZipFile as exc:
@@ -431,7 +427,7 @@ def leer_y_validar_paquete_zip(file_stream, allowed_extensions):
                 )
             mat[campo] = sanitizar_html(mat[campo])
 
-        # Extraer archivos válidos de recursos/
+        # Extraer archivos válidos de recursos
         archivos_extraidos = {}
         for norm_name, info in nombres.items():
             if not norm_name.startswith("recursos/"):

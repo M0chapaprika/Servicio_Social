@@ -43,7 +43,7 @@ def sanitizar_html(texto):
 
 
 def texto_plano(texto):
-    """Extrae el texto visible sin etiquetas HTML para validar campos vacíos."""
+    # Extrae el texto visible sin etiquetas HTML para validar campos vacíos
     if not texto:
         return ""
 
@@ -55,7 +55,7 @@ _VIMEO_ID_RE = re.compile(r"^\d{5,20}$")
 
 
 def obtener_embed_url(url):
-    """Convierte URLs válidas de YouTube o Vimeo a su URL segura de iframe embed."""
+    # Convierte URLs válidas de YouTube o Vimeo a su URL segura de iframe embed
     if not url:
         return None
 

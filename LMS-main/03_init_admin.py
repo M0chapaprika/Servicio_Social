@@ -1,35 +1,3 @@
-"""
-LMS UPQ - Verificación / creación del usuario Administrador inicial
-=====================================================================
-
-Este script es IDEMPOTENTE:
-  1. Se conecta a la base de datos PostgreSQL.
-  2. Verifica si ya existe un usuario con rol ADMINISTRADOR.
-  3. Si YA EXISTE  -> no hace nada más (no vuelve a crear ni modificar).
-  4. Si NO EXISTE  -> crea el rol ADMINISTRADOR (si hace falta) y crea
-     el usuario administrador con la contraseña indicada.
-
-Requiere que 01_schema.sql (y opcionalmente 02_seed_roles.sql) ya se
-hayan ejecutado contra la base de datos.
-
-Uso:
-    python 03_init_admin.py
-
-Variables de entorno soportadas (todas opcionales, con valores por
-defecto pensados para desarrollo local):
-
-    DATABASE_URL            postgresql://usuario:password@host:puerto/bd
-    ADMIN_NOMBRE            Nombre del administrador            (default: Admin)
-    ADMIN_APELLIDO_PATERNO  Apellido paterno                    (default: UPQ)
-    ADMIN_APELLIDO_MATERNO  Apellido materno                    (default: Sistema)
-    ADMIN_CORREO            Correo institucional                (default: admin@upq.edu.mx)
-    ADMIN_PASSWORD          Contraseña inicial                  (si no se define, se solicita
-                                                                  de forma interactiva y oculta)
-
-Dependencias:
-    pip install psycopg2-binary python-dotenv werkzeug
-"""
-
 import os
 import sys
 from getpass import getpass
@@ -53,13 +21,8 @@ except ImportError:
 
 try:
     from dotenv import load_dotenv
-    # override=True: si ya existe una variable DATABASE_URL "vieja" en la
-    # sesión de la terminal (por ejemplo, de una prueba anterior con MySQL),
-    # el valor del archivo .env tiene prioridad para evitar confusiones.
     load_dotenv(override=True)
 except ImportError:
-    # python-dotenv es opcional: si no está instalado simplemente
-    # se usan las variables de entorno ya presentes en el sistema.
     pass
 
 
@@ -70,10 +33,6 @@ ROL_DESCRIPCION = "Gestiona usuarios, materias, clases y asignaciones"
 
 
 def normalizar_dsn(url):
-    """
-    Acepta tanto 'postgresql://...' (libpq) como 'postgresql+psycopg2://...'
-    (formato de SQLAlchemy) y valida que sea una URL de PostgreSQL.
-    """
     if url.startswith("postgresql+psycopg2://"):
         return url.replace("postgresql+psycopg2://", "postgresql://", 1)
 
@@ -92,15 +51,6 @@ def normalizar_dsn(url):
 
 
 def obtener_conexion():
-    """
-    En vez de pasarle a psycopg2 el DSN completo como una sola cadena,
-    se parsea y se conecta con parámetros individuales. Esto evita un
-    bug conocido de psycopg2 en Windows: cuando el DSN de texto trae
-    caracteres no-ASCII (tildes, ñ, etc. en usuario/contraseña/host),
-    el parser interno de la cadena de conexión lanza
-    UnicodeDecodeError al reconstruirla. Pasando los parámetros por
-    separado y fijando client_encoding='utf8' se evita el problema.
-    """
     from urllib.parse import urlparse, unquote
 
     raw_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
@@ -116,12 +66,6 @@ def obtener_conexion():
             user=unquote(partes.username) if partes.username else None,
             password=unquote(partes.password) if partes.password else None,
             client_encoding="utf8",
-            # Fuerza a PostgreSQL a devolver los mensajes de error en
-            # inglés/ASCII para ESTA conexión. Muchas instalaciones de
-            # PostgreSQL en Windows en español configuran lc_messages
-            # en español (ej. "la autenticación password falló"), y
-            # esos mensajes con tildes/ñ hacen que psycopg2 en Windows
-            # lance UnicodeDecodeError en vez de mostrar el error real.
             options="-c lc_messages=C",
         )
     except UnicodeDecodeError:

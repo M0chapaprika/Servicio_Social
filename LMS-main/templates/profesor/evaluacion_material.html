@@ -255,8 +255,8 @@
                     isTrueFalse
                         ? ""
                         : `<button type="button" class="btn btn-outline-danger remove-option" title="Quitar opción">
-                               <i class="bi bi-x-lg"></i>
-                           </button>`
+                                <i class="bi bi-x-lg"></i>
+                            </button>`
                 }
             `;
 
@@ -313,8 +313,8 @@
                             isTrueFalse
                                 ? ""
                                 : `<button type="button" class="btn btn-sm btn-outline-primary rounded-pill add-option">
-                                       <i class="bi bi-plus-circle me-1"></i>Agregar opción
-                                   </button>`
+                                        <i class="bi bi-plus-circle me-1"></i>Agregar opción
+                                    </button>`
                         }
                     </div>
                     <div class="options-container"></div>
@@ -331,13 +331,13 @@
             if (!opciones) {
                 opciones = isTrueFalse
                     ? [
-                          { texto: "Verdadero", es_correcta: true },
-                          { texto: "Falso", es_correcta: false }
-                      ]
+                            { texto: "Verdadero", es_correcta: true },
+                            { texto: "Falso", es_correcta: false }
+                        ]
                     : [
-                          { texto: "", es_correcta: true },
-                          { texto: "", es_correcta: false }
-                      ];
+                            { texto: "", es_correcta: true },
+                            { texto: "", es_correcta: false }
+                        ];
             }
 
             opciones.forEach(function (op) {

@@ -6,12 +6,6 @@ from sqlalchemy.dialects.postgresql import ENUM as PGEnum, JSONB
 from extensions import db
 
 
-# ------------------------------------------------------------
-# Tipos ENUM nativos de PostgreSQL.
-# create_type=False porque los tipos ya fueron creados por
-# postgresql/01_schema.sql (evita que Flask-Migrate/SQLAlchemy
-# intente crearlos de nuevo y choque con los existentes).
-# ------------------------------------------------------------
 EstadoInscripcion = PGEnum(
     "ACTIVO", "BAJA", "FINALIZADO",
     name="estado_inscripcion",
@@ -975,11 +969,6 @@ class MaterialAlumno(db.Model):
 
 
 class MaterialColaborador(db.Model):
-    """
-    Autorización explícita del profesor dueño de un material para que
-    OTRO profesor pueda ver y usar ese material (independientemente de
-    la clase en la que lo haya creado originalmente).
-    """
     __tablename__ = "material_colaboradores"
 
     material_id = db.Column(

@@ -1,11 +1,3 @@
--- ============================================================
--- LMS UPQ - Migración idempotente: módulo de Evaluaciones
--- Tablas: evaluaciones, preguntas_evaluacion, opciones_pregunta,
---         intentos_evaluacion + ENUM tipo_pregunta
--- Ejecutar contra una base de datos PostgreSQL existente:
---   psql -U <usuario> -d lms_upq -f 06_migration_evaluaciones.sql
--- ============================================================
-
 BEGIN;
 
 DO $$ BEGIN
